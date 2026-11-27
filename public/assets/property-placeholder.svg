@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" role="img" aria-labelledby="title desc">
+  <title id="title">Property photo placeholder</title>
+  <desc id="desc">Demonstration image placeholder for a RentSafe sample listing. No property photograph supplied.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#E4EFFD" />
+      <stop offset="1" stop-color="#F7F9FF" />
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)" />
+  <g fill="none" stroke="#00152F" stroke-width="8" stroke-linejoin="round" opacity="0.55">
+    <path d="M140 205h360" />
+    <path d="M180 205v-70h280v70" />
+    <path d="M220 135v-35h80v35" />
+    <path d="M330 205v-70h60v70" />
+  </g>
+  <text x="320" y="270" text-anchor="middle" font-family="Inter, Segoe UI, sans-serif" font-size="22" font-weight="600" fill="#43474E">Property photo placeholder</text>
+  <text x="320" y="300" text-anchor="middle" font-family="Inter, Segoe UI, sans-serif" font-size="16" fill="#43474E">Sample listing · no property photograph supplied</text>
+</svg>
