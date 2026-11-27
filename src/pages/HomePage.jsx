@@ -129,7 +129,7 @@ export default function HomePage() {
                 key={property.id}
                 property={property}
                 isSaved={state.savedPropertyIds.includes(property.id)}
-                onSave={(id) => dispatch({ type: A['PROPERTY/SAVE'], id })}
+                onSave={(id) => dispatch({ type: state.savedPropertyIds.includes(id) ? A['PROPERTY/UNSAVE'] : A['PROPERTY/SAVE'], id })}
               />
             ))}
           </div>

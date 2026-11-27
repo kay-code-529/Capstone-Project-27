@@ -35,7 +35,7 @@ export default function PropertyCard({ property, onSave, isSaved = false }) {
       <div className="property-card__body">
         <div className="cluster">
           <Badge tone="blue">Trust score {score} · {bandLabel}</Badge>
-          <span className="property-card__rent">{formatRent(property.monthlyRent)} <small>/ month</small></span>
+          <span className="property-card__rent" data-testid="card-rent">{formatRent(property.monthlyRent)} <small>/ month</small></span>
         </div>
         <h3><Link to={`/property/${property.id}`}>{property.title}</Link></h3>
         <p className="property-card__location">{property.addressLabel || `${property.area}, ${property.city}`}</p>

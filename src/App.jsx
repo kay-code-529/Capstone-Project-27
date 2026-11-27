@@ -3,6 +3,7 @@ import { AuthProvider } from './state/AuthProvider.jsx';
 import { AppDataProvider } from './state/AppDataProvider.jsx';
 import PublicLayout from './components/layout/PublicLayout.jsx';
 import HomePage from './pages/HomePage.jsx';
+import BrowsePage from './pages/BrowsePage.jsx';
 
 function Placeholder({ title }) {
   return (
@@ -20,7 +21,7 @@ export default function App() {
         <AppDataProvider>
           <Routes>
             <Route path="/" element={<PublicLayout><HomePage /></PublicLayout>} />
-            <Route path="/browse" element={<PublicLayout><Placeholder title="Browse Listings" /></PublicLayout>} />
+            <Route path="/browse" element={<PublicLayout><BrowsePage /></PublicLayout>} />
             <Route path="/property/:id" element={<PublicLayout><Placeholder title="Property Details" /></PublicLayout>} />
             <Route path="/how-verification-works" element={<PublicLayout><Placeholder title="How Verification Works" /></PublicLayout>} />
             <Route path="/support" element={<PublicLayout><Placeholder title="Help desk" /></PublicLayout>} />

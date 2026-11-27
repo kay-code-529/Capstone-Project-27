@@ -36,3 +36,31 @@
   .hero-search { grid-template-columns: 1fr; }
   .hero__inner { padding-block: 2.5rem; }
 }
+
+/* Browse and filters */
+.browse-page { display: grid; gap: 1.5rem; }
+.browse-page__heading h1 { font-size: clamp(1.7rem, 3.5vw, 2.4rem); }
+.browse-page__heading p { color: var(--text-secondary); margin-bottom: 0.3rem; }
+.browse-page__meta { font-size: 0.8rem; font-weight: 600; }
+.browse-toolbar { justify-content: space-between; border-block: 1px solid var(--border); padding-block: 1rem; }
+.browse-toolbar__toggle { display: none; }
+.browse-toolbar__sort { min-width: min(100%, 220px); }
+.browse-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+.browse-filters { position: sticky; top: 88px; }
+.filter-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 1.25rem; }
+.filter-panel__header h2 { margin: 0; font-size: 1.1rem; }
+.filter-panel__count, .browse-page__note { color: var(--text-secondary); font-size: 0.82rem; }
+.filter-group { border: 0; padding: 0; margin: 0; display: grid; gap: 0.65rem; }
+.filter-group legend { padding: 0; font-size: 0.8rem; font-weight: 600; color: var(--text-secondary); }
+.active-chips { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.chip { background: var(--badge); color: var(--navy); border: 1px solid #bcd5f5; border-radius: var(--radius-pill); padding: 0.35rem 0.7rem; font-size: 0.78rem; cursor: pointer; }
+.browse-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+.empty-state { background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius-card); padding: 2.5rem 1.5rem; display: grid; gap: 1rem; justify-items: center; text-align: center; }
+.empty-state h2 { margin: 0; }
+
+@media (max-width: 960px) {
+  .browse-layout { grid-template-columns: 1fr; }
+  .browse-filters { display: none; position: static; }
+  .browse-filters--open { display: block; }
+  .browse-toolbar__toggle { display: inline-flex; }
+}
