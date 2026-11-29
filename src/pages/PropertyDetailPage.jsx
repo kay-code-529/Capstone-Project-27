@@ -9,6 +9,8 @@ import PropertyGallery from '../components/properties/PropertyGallery.jsx';
 import TrustReport from '../components/properties/TrustReport.jsx';
 import VerificationTimeline from '../components/properties/VerificationTimeline.jsx';
 import ViewingRequestModal from '../components/properties/ViewingRequestModal.jsx';
+import PropertyVideoTour from '../components/media/PropertyVideoTour.jsx';
+import AreaMap from '../components/media/AreaMap.jsx';
 import { useAppData } from '../state/AppDataProvider.jsx';
 import A from '../state/actions.js';
 import { formatRent, getAdvanceTotal } from '../utils/propertyUtils.js';
@@ -67,8 +69,10 @@ export default function PropertyDetailPage() {
       <div className="detail-layout">
         <div className="detail-main stack">
           <PropertyGallery property={property} />
+          <PropertyVideoTour property={property} />
           <TrustReport property={property} />
           <VerificationTimeline property={property} />
+          <AreaMap area={property.area} />
 
           <Card as="section" className="detail-section">
             <h2>About This Premise</h2>

@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, BadgeCheck, ClipboardCheck, ShieldCheck } from 'lucide-react';
+import WalkthroughPlayer from '../components/media/WalkthroughPlayer.jsx';
 import Badge from '../components/ui/Badge.jsx';
 import Button from '../components/ui/Button.jsx';
 import Card from '../components/ui/Card.jsx';
+import Reveal from '../components/ui/Reveal.jsx';
 import Field from '../components/ui/Field.jsx';
 import PropertyCard from '../components/properties/PropertyCard.jsx';
 import { useAppData } from '../state/AppDataProvider.jsx';
@@ -97,12 +99,14 @@ export default function HomePage() {
           </div>
         </div>
         <div className="grid-3">
-          {TRUST_CARDS.map(({ icon: Icon, title, text }) => (
-            <Card key={title} className="trust-card">
-              <Icon size={28} aria-hidden="true" />
-              <h3>{title}</h3>
-              <p>{text}</p>
-            </Card>
+          {TRUST_CARDS.map(({ icon: Icon, title, text }, index) => (
+            <Reveal key={title} delay={index * 0.05}>
+              <Card className="trust-card">
+                <Icon size={28} aria-hidden="true" />
+                <h3>{title}</h3>
+                <p>{text}</p>
+              </Card>
+            </Reveal>
           ))}
         </div>
       </section>
@@ -151,12 +155,15 @@ export default function HomePage() {
       </section>
 
       <section className="section walkthrough-teaser">
-        <div className="container walkthrough-teaser__inner">
-          <div>
-            <h2>See How RentSafe Works</h2>
-            <p>A guided demonstration of the verified rental journey. No rendered walkthrough video has been supplied; the player is a labelled demonstration.</p>
+        <div className="container stack">
+          <div className="section-heading">
+            <div>
+              <h2>See How RentSafe Works</h2>
+              <p>A guided demonstration of the verified rental journey. No rendered walkthrough video has been supplied; the player is a labelled demonstration.</p>
+            </div>
+            <Link to="/how-verification-works" className="btn btn--primary">Learn more <ArrowRight size={16} aria-hidden="true" /></Link>
           </div>
-          <Link to="/how-verification-works" className="btn btn--primary">Learn more <ArrowRight size={16} aria-hidden="true" /></Link>
+          <WalkthroughPlayer />
         </div>
       </section>
     </>
