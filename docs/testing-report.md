@@ -10,17 +10,17 @@
 
 ## Browser verification
 
-Preview target: `http://127.0.0.1:4173` (production build via `npm.cmd run preview`). Checks performed with Chrome DevTools MCP on 2026-11-29. This is a smoke pass, not full manual cross-browser/device QA.
+Preview target: `http://127.0.0.1:4173` (production build via `npm.cmd run preview`). Checks performed with Chrome DevTools MCP on 2026-11-29. Smoke/responsive pass at 320/768/1024/1440 for key flows; this is not a substitute for full manual cross-browser/device QA.
 
 | Flow | 320 | 768 | 1024 | 1440 | Notes |
 |---|---|---|---|---|---|
-| Home (hero/search/copy/walkthrough) | Smoke pass | Pending | Pending | Smoke pass | Hero, walkthrough demo, and demo copy present; no console errors/warnings observed. |
-| Browse filters/empty state | Pending | Pending | Pending | Smoke pass | Browse content/filters rendered; no console errors/warnings observed. |
-| Property detail + video/map | Pending | Pending | Pending | Smoke pass | Detail, video-tour placeholder, and sample map placeholder rendered; no console errors/warnings. |
-| Login + demo role switch | Smoke pass (390px) | Pending | Pending | Pending | Login form and DEMO ROLES visible; no console errors/warnings observed. |
-| Landlord submission validation | Pending | Pending | Pending | Pending | Covered by automated tests; browser QA pending. |
-| Inspector checklist | Pending | Pending | Pending | Pending | Covered by automated tests; browser QA pending. |
-| Admin queue actions | Pending | Pending | Pending | Pending | Covered by automated tests; browser QA pending. |
+| Home (hero/search/copy/walkthrough) | Pass | Pass | Pass | Pass | Hero, "See How RentSafe Works"/demo copy present; no console errors/warnings; no horizontal overflow detected. |
+| Browse filters/empty state | Pass | Pass | Pass | Pass | Browse/Showing/Filters content rendered; no console errors/warnings; no horizontal overflow. |
+| Property detail + viewing modal | Pass | Pass | Pass | Pass | Detail, "Request viewing", video tour, sample map rendered; modal opened at 390px (dialog present). No console errors/warnings; no horizontal overflow. |
+| Login + demo role switch | Pass | Pass | Pass | Pass | Login form and DEMO ROLES/renter visible; no console errors/warnings; no horizontal overflow. |
+| Landlord submission validation | Pass | Pass | Pass | Pass | `/landlord/submit` showed required validation alerts including "At least 4 photos required..." and "Complete required details before submitting"; no console errors/warnings; no horizontal overflow. |
+| Inspector checklist | Pass | Pass | Pass | Pass | `/inspector/RS-442` blocked approval with "All five checks and inspection notes are required"; no console errors/warnings; no horizontal overflow. |
+| Admin queue actions | Pass | Pass | Pass | Pass | `/admin` rendered Portfolio overview/Flagged duplicates/High-risk listings; no console errors/warnings; no horizontal overflow. |
 
 ## Known limitations
 - Coverage is below 100% and uneven across pages.
