@@ -32,8 +32,11 @@ export default function AdminDashboardPage() {
           <article key={property.id} className="stack">
             <strong>{property.id} • {property.title}</strong>
             <p>Status: inspection complete. Final admin decision required.</p>
+            {(property.advanceMonths > 6 || property.duplicateFlag) && (
+              <p className="field__error" role="status">Cannot verify while advance exceeds 6 months or a duplicate flag is present. Request changes or resolve the flag first.</p>
+            )}
             <div className="cluster">
-              <Button onClick={() => dispatch({ type: A['ADMIN/VERIFY'], actorRole: 'admin', id: property.id })}>Verify listing</Button>
+              <Button onClick={() => dispatch({ type: A['ADMIN/VERIFY'], actorRole: 'admin', id: property.id })} disabled={property.advanceMonths > 6 || property.duplicateFlag}>Verify listing</Button>
               <Button variant="secondary" onClick={() => dispatch({ type: A['ADMIN/REQUEST_CHANGES'], actorRole: 'admin', id: property.id, reason: 'Admin review requires changes before verification.' })}>Request changes</Button>
             </div>
           </article>
