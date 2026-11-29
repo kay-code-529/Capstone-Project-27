@@ -44,7 +44,7 @@ export default function InspectionPage() {
       setError('A reason is required when requesting changes.');
       return;
     }
-    dispatch({ type: A['ADMIN/REQUEST_CHANGES'], actorRole: 'admin', id: property.id, reason });
+    dispatch({ type: A['ADMIN/REQUEST_CHANGES'], actorRole: 'inspector', id: property.id, reason, reviewer: 'RentSafe Inspector' });
     setRequested(true);
     setError('');
   };

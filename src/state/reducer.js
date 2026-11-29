@@ -161,12 +161,16 @@ export function appReducer(state = initialAppState, action = {}) {
     }
 
     case A['ADMIN/REQUEST_CHANGES']: {
-      if (!adminActionAllowed(action)) return state;
+      if (!adminActionAllowed(action) && !roleAllowed(action, 'inspector')) return state;
       return notify(
         updateProperty(state, action.id, (item) => ({
           ...item,
           status: 'changes_requested',
-          review: { decision: 'changes_requested', reviewer: action.reviewer || 'RentSafe Administrator', note: action.reason || '' },
+          review: {
+            decision: 'changes_requested',
+            reviewer: action.reviewer || (action.actorRole === 'inspector' ? 'RentSafe Inspector' : 'RentSafe Administrator'),
+            note: action.reason || '',
+          },
         })),
         'Changes requested from landlord',
         'warning',

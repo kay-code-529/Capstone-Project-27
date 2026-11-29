@@ -32,6 +32,20 @@ npm.cmd run dev
 - `src/styles/` — design tokens, base styles and layout utilities
 - `docs/` — design, implementation plan, QA and project documentation
 
+## Demo boundaries
+
+- Frontend-only prototype: no real payments, escrow, authentication, identity verification, or legal determinations.
+- Demo data is seeded locally and persisted in versioned `localStorage` keys through `src/services/storage.js`.
+- Role switching is a demo control, not a security boundary.
+
+## Documentation
+
+- `docs/design-decisions.md` — architecture, trust/policy, and design decisions.
+- `docs/testing-report.md` — actual test/build/coverage/browser smoke results.
+- `docs/deployment.md` — build and static-host deployment notes (status: not deployed).
+- `docs/team-roles.md` and `docs/milestones.md` — team placeholders and milestone tracking.
+- `docs/qa/bug-log.md` — observed issues/limitations.
+
 ## Sources
 
 Visual reference: Figma file `Capstone_27` (`7h22AZXgfE1deLqpVBxDhM`). Screen copy is recorded in `docs/source/figma-copy-inventory.md`.
