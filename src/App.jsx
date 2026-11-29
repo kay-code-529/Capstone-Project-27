@@ -9,6 +9,12 @@ import LoginPage from './pages/auth/LoginPage.jsx';
 import SignupPage from './pages/auth/SignupPage.jsx';
 import ForgotPasswordPage from './pages/auth/ForgotPasswordPage.jsx';
 import ResetPasswordPage from './pages/auth/ResetPasswordPage.jsx';
+import RoleRoute from './components/layout/RoleRoute.jsx';
+import RenterDashboardPage from './pages/renter/RenterDashboardPage.jsx';
+import RequestsPage from './pages/renter/RequestsPage.jsx';
+import ReportPage from './pages/renter/ReportPage.jsx';
+import HandoverPage from './pages/renter/HandoverPage.jsx';
+import AccountPage from './pages/renter/AccountPage.jsx';
 
 function Placeholder({ title }) {
   return (
@@ -34,6 +40,11 @@ export default function App() {
             <Route path="/signup" element={<PublicLayout><SignupPage /></PublicLayout>} />
             <Route path="/forgot-password" element={<PublicLayout><ForgotPasswordPage /></PublicLayout>} />
             <Route path="/reset-password" element={<PublicLayout><ResetPasswordPage /></PublicLayout>} />
+            <Route path="/renter" element={<RoleRoute allow={['renter']}><RenterDashboardPage /></RoleRoute>} />
+            <Route path="/renter/requests" element={<RoleRoute allow={['renter']}><RequestsPage /></RoleRoute>} />
+            <Route path="/renter/reports" element={<RoleRoute allow={['renter']}><ReportPage /></RoleRoute>} />
+            <Route path="/renter/handover" element={<RoleRoute allow={['renter']}><HandoverPage /></RoleRoute>} />
+            <Route path="/renter/account" element={<RoleRoute allow={['renter']}><AccountPage /></RoleRoute>} />
             <Route path="*" element={<PublicLayout><Placeholder title="Page not found" /></PublicLayout>} />
           </Routes>
         </AppDataProvider>
