@@ -20,6 +20,11 @@ describe('role guards', () => {
     const next = appReducer(initialAppState, { type: A['INSPECTION/COMPLETE'], id: 'RS-442', actorRole: 'landlord', items: allowAll, notes: 'Checked' });
     expect(next).toBe(initialAppState);
   });
+
+  it('allows inspector request-changes action only for inspector role', () => {
+    const next = appReducer(initialAppState, { type: A['INSPECTION/REQUEST_CHANGES'], id: 'RS-442', actorRole: 'renter', reason: 'bad' });
+    expect(next).toBe(initialAppState);
+  });
 });
 
 describe('inspection and policy gates', () => {

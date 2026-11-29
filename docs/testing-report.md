@@ -4,7 +4,7 @@
 
 | Command | Result | Notes |
 |---|---|---|
-| `npm.cmd test -- --run` | PASS | `Test Files  17 passed (17)`, `Tests  58 passed (58)`. |
+| `npm.cmd test -- --run` | PASS | `Test Files  17 passed (17)`, `Tests  59 passed (59)`. |
 | `npm.cmd run coverage` | PASS | Prior recorded run: Statements 66.34% (552/832), Branches 62.6% (427/682), Functions 60.12% (187/311), Lines 70.88% (487/687). Not 100%; gaps remain. |
 | `npm.cmd run build` | PASS | Vite build completed. Output: `dist/index.html`, `dist/assets/index-T8OX7Iqz.css`, `dist/assets/index-D_ZbM_Cx.js` (506.76 kB gzip 157.38 kB). Warning: chunk > 500 kB. |
 
