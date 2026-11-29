@@ -1,0 +1,46 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import Button from '../../components/ui/Button.jsx';
+import Field from '../../components/ui/Field.jsx';
+import { useAuth } from '../../state/AuthProvider.jsx';
+
+export default function ForgotPasswordPage() {
+  const { sendResetLink } = useAuth();
+  const [email, setEmail] = useState('ama.owusu@example.com');
+  const [sent, setSent] = useState(false);
+
+  if (sent) {
+    return (
+      <div className="container section auth-page">
+        <div className="auth-card stack" role="status">
+          <p className="eyebrow">Check your inbox</p>
+          <h1>Password reset instructions sent</h1>
+          <p>If an account matches {email}, a password reset link has been sent.</p>
+          <p>Open the latest RentSafe email and follow its reset link.</p>
+          <p className="form-note">Check your spam folder if you cannot see it. The reset link can no longer be used. This reset link is single-use. Request a new one if it has expired.</p>
+          <div className="cluster">
+            <Link className="btn btn--primary" to="/reset-password">Open reset link demo</Link>
+            <Link className="btn btn--secondary" to="/login">Back to log in</Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="container section auth-page">
+      <div className="auth-card stack">
+        <p className="eyebrow">Secure recovery</p>
+        <h1>Forgot your password?</h1>
+        <p>Enter your email and I&apos;ll help you get back to your account.</p>
+        <form className="stack" onSubmit={(event) => { event.preventDefault(); sendResetLink(email); setSent(true); }}>
+          <Field label="Email address" htmlFor="forgot-email">
+            <input id="forgot-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
+          </Field>
+          <Button type="submit">Send reset link</Button>
+          <p><Link to="/login">Back to log in</Link></p>
+        </form>
+      </div>
+    </div>
+  );
+}

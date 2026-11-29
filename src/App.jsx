@@ -5,6 +5,10 @@ import PublicLayout from './components/layout/PublicLayout.jsx';
 import HomePage from './pages/HomePage.jsx';
 import BrowsePage from './pages/BrowsePage.jsx';
 import PropertyDetailPage from './pages/PropertyDetailPage.jsx';
+import LoginPage from './pages/auth/LoginPage.jsx';
+import SignupPage from './pages/auth/SignupPage.jsx';
+import ForgotPasswordPage from './pages/auth/ForgotPasswordPage.jsx';
+import ResetPasswordPage from './pages/auth/ResetPasswordPage.jsx';
 
 function Placeholder({ title }) {
   return (
@@ -26,7 +30,10 @@ export default function App() {
             <Route path="/property/:id" element={<PublicLayout><PropertyDetailPage /></PublicLayout>} />
             <Route path="/how-verification-works" element={<PublicLayout><Placeholder title="How Verification Works" /></PublicLayout>} />
             <Route path="/support" element={<PublicLayout><Placeholder title="Help desk" /></PublicLayout>} />
-            <Route path="/login" element={<PublicLayout><Placeholder title="Log in" /></PublicLayout>} />
+            <Route path="/login" element={<PublicLayout><LoginPage /></PublicLayout>} />
+            <Route path="/signup" element={<PublicLayout><SignupPage /></PublicLayout>} />
+            <Route path="/forgot-password" element={<PublicLayout><ForgotPasswordPage /></PublicLayout>} />
+            <Route path="/reset-password" element={<PublicLayout><ResetPasswordPage /></PublicLayout>} />
             <Route path="*" element={<PublicLayout><Placeholder title="Page not found" /></PublicLayout>} />
           </Routes>
         </AppDataProvider>
