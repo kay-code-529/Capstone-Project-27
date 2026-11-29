@@ -160,6 +160,25 @@ export function appReducer(state = initialAppState, action = {}) {
       );
     }
 
+    case A['INSPECTION/REQUEST_CHANGES']: {
+      if (!roleAllowed(action, 'inspector')) return state;
+      const property = state.properties.find((item) => item.id === action.id);
+      if (!property || !['submitted', 'resubmitted', 'inspection_scheduled', 'inspection_complete'].includes(property.status)) return state;
+      return notify(
+        updateProperty(state, action.id, (item) => ({
+          ...item,
+          status: 'changes_requested',
+          review: {
+            decision: 'changes_requested',
+            reviewer: action.reviewer || 'RentSafe Inspector',
+            note: action.reason || '',
+          },
+        })),
+        'Changes requested from landlord',
+        'warning',
+      );
+    }
+
     case A['ADMIN/VERIFY']: {
       if (!adminActionAllowed(action)) return state;
       const property = state.properties.find((item) => item.id === action.id);
@@ -177,14 +196,16 @@ export function appReducer(state = initialAppState, action = {}) {
     }
 
     case A['ADMIN/REQUEST_CHANGES']: {
-      if (!adminActionAllowed(action) && !roleAllowed(action, 'inspector')) return state;
+      if (!adminActionAllowed(action)) return state;
+      const property = state.properties.find((item) => item.id === action.id);
+      if (!property || !['inspection_complete', 'verified', 'submitted', 'resubmitted', 'inspection_scheduled'].includes(property.status)) return state;
       return notify(
         updateProperty(state, action.id, (item) => ({
           ...item,
           status: 'changes_requested',
           review: {
             decision: 'changes_requested',
-            reviewer: action.reviewer || (action.actorRole === 'inspector' ? 'RentSafe Inspector' : 'RentSafe Administrator'),
+            reviewer: action.reviewer || 'RentSafe Administrator',
             note: action.reason || '',
           },
         })),

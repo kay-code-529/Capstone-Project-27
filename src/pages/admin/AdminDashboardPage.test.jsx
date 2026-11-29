@@ -1,6 +1,8 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { AppProviders } from '../../../tests/AppProviders.jsx';
+import { useAppData } from '../../state/AppDataProvider.jsx';
 import { appReducer, initialAppState } from '../../state/reducer.js';
 import A from '../../state/actions.js';
 import AdminDashboardPage from './AdminDashboardPage.jsx';
@@ -31,4 +33,18 @@ test('admin dashboard renders key queues', () => {
   expect(screen.getByText(/Portfolio overview/i)).toBeInTheDocument();
   expect(screen.getByText(/Flagged duplicates/i)).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: /High-risk listings/i })).toBeInTheDocument();
+});
+
+function SeedInspectionComplete() {
+  const { state, dispatch } = useAppData();
+  const target = state.properties.find((p) => p.id === 'RS-771');
+  if (target?.status === 'inspection_complete') return <span data-testid="status">{target.status}</span>;
+  return <button type="button" onClick={() => dispatch({ type: A['INSPECTION/COMPLETE'], actorRole: 'inspector', id: 'RS-771', items: { premisesMatchPhotos: true, utilitiesConfirmed: true, landlordIdChecked: true, advanceWithinPolicy: true, noDuplicateListing: true }, notes: 'All checks passed on site.' })}>seed-inspected</button>;
+}
+
+test('admin can verify from rendered queue', async () => {
+  render(<MemoryRouter><AppProviders><SeedInspectionComplete /><AdminDashboardPage /></AppProviders></MemoryRouter>);
+  await userEvent.click(screen.getByRole('button', { name: 'seed-inspected' }));
+  await userEvent.click(screen.getAllByRole('button', { name: /verify listing/i })[0]);
+  expect(screen.queryByText(/RS-771 • 1-Bedroom Self-Contained, Dansoman/i)).not.toBeInTheDocument();
 });
