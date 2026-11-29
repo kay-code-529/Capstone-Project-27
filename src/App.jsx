@@ -18,6 +18,8 @@ import AccountPage from './pages/renter/AccountPage.jsx';
 import LandlordDashboardPage from './pages/landlord/LandlordDashboardPage.jsx';
 import ListingFormPage from './pages/landlord/ListingFormPage.jsx';
 import ListingStatusPage from './pages/landlord/ListingStatusPage.jsx';
+import InspectorDashboardPage from './pages/inspector/InspectorDashboardPage.jsx';
+import InspectionPage from './pages/inspector/InspectionPage.jsx';
 
 function Placeholder({ title }) {
   return (
@@ -51,6 +53,8 @@ export default function App() {
             <Route path="/landlord" element={<RoleRoute allow={['landlord']}><LandlordDashboardPage /></RoleRoute>} />
             <Route path="/landlord/submit" element={<RoleRoute allow={['landlord']}><ListingFormPage /></RoleRoute>} />
             <Route path="/landlord/listings/:id" element={<RoleRoute allow={['landlord']}><ListingStatusPage /></RoleRoute>} />
+            <Route path="/inspector" element={<RoleRoute allow={['inspector']}><InspectorDashboardPage /></RoleRoute>} />
+            <Route path="/inspector/:id" element={<RoleRoute allow={['inspector']}><InspectionPage /></RoleRoute>} />
             <Route path="*" element={<PublicLayout><Placeholder title="Page not found" /></PublicLayout>} />
           </Routes>
         </AppDataProvider>
