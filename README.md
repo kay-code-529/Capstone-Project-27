@@ -41,13 +41,16 @@ npm.cmd run dev
 ## Documentation
 
 - `docs/design-decisions.md` — architecture, trust/policy, and design decisions.
-- `docs/testing-report.md` — actual test/build/coverage/browser smoke results.
-- `docs/deployment.md` — build and static-host deployment notes (status: not deployed).
-- `docs/team-roles.md` and `docs/milestones.md` — team placeholders and milestone tracking.
+- `docs/testing-report.md` — actual automated results, DevTools smoke, and manual QA status.
+- `docs/qa/manual-testing-checklist.md` — comprehensive manual QA checklist (human execution pending).
+- `docs/deployment.md` — architecture-based hosting recommendation and pre-deploy checklist (status: not deployed).
+- `docs/team-roles.md` — team role placeholders (**no names/dates fabricated**; pending human input).
+- `docs/milestones.md` — proposed internal schedule pending team approval; lecturer-confirmed deadlines none recorded.
 - `docs/qa/bug-log.md` — observed issues/limitations.
 
-## Sources
+## Team and deployment status
 
-Visual reference: Figma file `Capstone_27` (`7h22AZXgfE1deLqpVBxDhM`). Screen copy is recorded in `docs/source/figma-copy-inventory.md`.
-
-Team details and deployment host: **TBD**.
+- **Team members/dates:** Placeholder only (`TBD`) in `docs/team-roles.md`. I will not invent names.
+- **Project dates:** No lecturer-confirmed deadlines found in repo docs. `docs/milestones.md` contains proposed internal dates clearly labeled pending team review/approval.
+- **Deployment:** Not deployed. Recommended host for current static SPA: **Vercel (primary)** or **Netlify (equivalent)**, with SPA fallback to `index.html`. See `docs/deployment.md` before any deployment action.
+- **Manual QA / human signoff:** Not complete. See `docs/qa/manual-testing-checklist.md` and `docs/testing-report.md`.
