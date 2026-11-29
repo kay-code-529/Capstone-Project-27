@@ -11,6 +11,6 @@ Status reflects local implementation state on this branch. Target dates/owners a
 | 5 | Public discovery | Home, browse, detail, viewing request | Frontend | Public rental flows | TBD | Complete | Full 4-width browser audit pending final QA pass |
 | 6 | Auth & dashboards | Demo auth, renter, landlord, inspector, admin | Frontend | Role workflows | TBD | Complete | Some dashboard pages have limited automated coverage (see coverage report) |
 | 7 | Premium layer | Walkthrough, video placeholder, map, motion | Frontend/UI | Media/motion polish | TBD | Complete | Motion uses `motion` Reveal + CSS; no real video/map assets |
-| 8 | Quality & docs | Tests, build, QA, docs | QA/Frontend | Verified build and documentation | TBD | In progress | Browser verification recorded for key flows; complete cross-device/manual QA before submission |
+| 8 | Quality & docs | Tests, build, QA, docs | QA/Frontend | Verified build and documentation | TBD | In progress | DevTools responsive smoke pass recorded; full manual cross-browser/device QA and final reviewer signoff still pending. |
 | 9 | Deployment | Host/build deploy | PM/Frontend | Public demo URL | TBD | Not started | Awaiting team approval and host credentials |
 | 10 | Final review | Fresh reviewer, submission package | Team | Reviewed capstone package | TBD | Not started | No fresh reviewer pass yet |

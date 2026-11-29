@@ -65,12 +65,14 @@ export default function TrustReport({ property }) {
         <p>No deductions in this sample record.</p>
       )}
 
-      {!property.duplicateFlag && (
-        <div className="trust-report__duplicate">
-          <strong>Duplicate Listing Audit: Passed</strong>
-          <p>Automated perimeter and address matching found 0 conflicting listings or secondary agent claims for this premise.</p>
-        </div>
-      )}
+      <div className="trust-report__duplicate">
+        <strong>{property.duplicateFlag ? 'Duplicate Listing Audit: Flagged' : 'Duplicate Listing Audit: Passed'}</strong>
+        <p>
+          {property.duplicateFlag
+            ? 'This demo record has a duplicate listing flag. Review before committing.'
+            : 'No duplicate listing flag was found in this demo record.'}
+        </p>
+      </div>
 
       <p className="trust-report__disclaimer">
         This sample rating accompanies the audit factors above; it is not a guarantee of safety. Review the inspection record and confirm current conditions before committing.

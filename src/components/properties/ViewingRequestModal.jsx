@@ -55,8 +55,8 @@ export default function ViewingRequestModal({ open, onClose, property }) {
       setSent(false);
       return;
     }
-    if (session.role !== 'renter') {
-      setErrors({ role: 'Switch to the Renter demo role to send a viewing request.' });
+    if (!session.signedIn || session.role !== 'renter') {
+      setErrors({ role: 'Sign in as the Renter demo role to send a viewing request.' });
       setSent(false);
       return;
     }

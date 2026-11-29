@@ -46,8 +46,6 @@ export default function RequestsPage() {
               <div className="cluster">
                 <Button variant="secondary" onClick={() => openReschedule(request)}>Reschedule viewing</Button>
                 <Button variant="ghost" onClick={() => dispatch({ type: A['REQUEST/RESPOND'], actorRole: 'renter', id: request.id, decision: 'cancelled' })}>Cancel viewing</Button>
-                <Button variant="ghost">Manage your visit</Button>
-                <Button variant="ghost">Wrong address?</Button>
               </div>
               {active && (
                 <form className="stack" onSubmit={submitReschedule}>

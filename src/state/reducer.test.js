@@ -35,15 +35,23 @@ describe('inspection and policy gates', () => {
   });
 
   it('denies verification while advance exceeds 6 months', () => {
-    const inspected = appReducer(initialAppState, {
+    const seeded = {
+      ...initialAppState,
+      properties: initialAppState.properties.map((p) => (p.id === 'RS-442' ? { ...p, status: 'inspection_complete', inspection: { ...(p.inspection || {}), items: allowAll } } : p)),
+    };
+    const next = appReducer(seeded, { type: A['ADMIN/VERIFY'], id: 'RS-442', actorRole: 'admin' });
+    expect(next).toBe(seeded);
+  });
+
+  it('does not allow inspection completion to mark over-6-month policy as compliant', () => {
+    const next = appReducer(initialAppState, {
       type: A['INSPECTION/COMPLETE'],
       id: 'RS-442',
       actorRole: 'inspector',
       items: allowAll,
       notes: 'All checks passed on site.',
     });
-    const next = appReducer(inspected, { type: A['ADMIN/VERIFY'], id: 'RS-442', actorRole: 'admin' });
-    expect(next).toBe(inspected);
+    expect(next).toBe(initialAppState);
   });
 
   it('records only one escrow hold after a failed simulation is retried', () => {

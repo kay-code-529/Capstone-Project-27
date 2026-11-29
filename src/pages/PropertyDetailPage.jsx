@@ -35,6 +35,8 @@ export default function PropertyDetailPage() {
   const total = getAdvanceTotal(property);
   const withinPolicy = property.advanceMonths <= 6;
   const landlord = property.landlord || {};
+  const demoNotes = [];
+  if (String(property.description || '').toLowerCase().includes('shared meter')) demoNotes.push('Shared meter noted in demo record — confirm meter details during inspection.');
 
   return (
     <div className="container detail-page section stack">
@@ -80,8 +82,9 @@ export default function PropertyDetailPage() {
             <ul className="detail-facts">
               <li><strong>{property.bedrooms} Bedrooms</strong></li>
               <li><strong>{property.bathrooms} Bathrooms</strong></li>
-              <li>Self-metered (ECG)</li>
-              <li>Walled &amp; Gated</li>
+              <li>Utilities/meters: confirm on inspection</li>
+              <li>Security features: sample details — confirm on inspection</li>
+              {demoNotes.map((note) => <li key={note}>{note}</li>)}
             </ul>
           </Card>
 
@@ -124,7 +127,7 @@ export default function PropertyDetailPage() {
             <span className="detail-cta__term">{property.advanceMonths} months advance</span>
             <span className="detail-cta__total">{formatRent(total)} total</span>
             <Button onClick={() => setModalOpen(true)}>Request viewing</Button>
-            <Button variant="secondary" onClick={() => setModalOpen(true)}>Ask landlord a question</Button>
+            <p className="form-note">Use “Request viewing” to send a message to the landlord in this demo.</p>
             <button
               type="button"
               className="btn btn--ghost btn--sm"

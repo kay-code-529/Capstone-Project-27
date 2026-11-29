@@ -115,11 +115,27 @@ export function appReducer(state = initialAppState, action = {}) {
 
     case A['LISTING/UPDATE']: {
       if (!roleAllowed(action, 'landlord')) return state;
+      const property = state.properties.find((item) => item.id === action.id);
+      if (!property || !['changes_requested', 'draft', 'submitted', 'resubmitted'].includes(property.status)) return state;
+      const patch = action.patch || {};
+      const safePatch = {
+        title: patch.title ?? property.title,
+        type: patch.type ?? property.type,
+        bedrooms: patch.bedrooms ?? property.bedrooms,
+        bathrooms: patch.bathrooms ?? property.bathrooms,
+        area: patch.area ?? property.area,
+        addressLabel: patch.addressLabel ?? property.addressLabel,
+        monthlyRent: patch.monthlyRent ?? property.monthlyRent,
+        advanceMonths: patch.advanceMonths ?? property.advanceMonths,
+        description: patch.description ?? property.description,
+        images: patch.images ?? property.images,
+      };
       return notify(
-        updateProperty(state, action.id, (property) => ({
-          ...property,
-          ...action.patch,
-          status: property.status === 'changes_requested' ? 'resubmitted' : property.status,
+        updateProperty(state, action.id, (item) => ({
+          ...item,
+          ...safePatch,
+          status: item.status === 'changes_requested' ? 'resubmitted' : item.status,
+          review: item.status === 'changes_requested' ? null : item.review,
         })),
         'Changes saved and sent for a fresh review',
       );
@@ -128,8 +144,8 @@ export function appReducer(state = initialAppState, action = {}) {
     case A['INSPECTION/COMPLETE']: {
       if (!roleAllowed(action, 'inspector')) return state;
       const property = state.properties.find((item) => item.id === action.id);
-      if (!property) return state;
-      const items = action.items || {};
+      if (!property || !['submitted', 'resubmitted', 'inspection_scheduled'].includes(property.status)) return state;
+      const items = { ...(action.items || {}), advanceWithinPolicy: property.advanceMonths <= 6, noDuplicateListing: !property.duplicateFlag };
       const required = ['premisesMatchPhotos', 'utilitiesConfirmed', 'landlordIdChecked', 'advanceWithinPolicy', 'noDuplicateListing'];
       if (!required.every((key) => items[key] === true)) return state;
       if (!action.notes || String(action.notes).trim().length < 10) return state;
@@ -204,9 +220,10 @@ export function appReducer(state = initialAppState, action = {}) {
     }
 
     case A['REPORT/SUBMIT']: {
+      const propertyId = String(action.propertyId || '').replace(/^#/, '').trim();
       const report = {
         id: `DP-${state.reports.length + 1042}`,
-        propertyId: action.propertyId,
+        propertyId,
         issueType: action.issueType,
         detail: action.detail,
         evidenceName: action.evidenceName || null,
@@ -214,12 +231,19 @@ export function appReducer(state = initialAppState, action = {}) {
         status: 'awaiting review',
         createdAt: today(),
       };
-      return notify({ ...state, reports: [report, ...state.reports] }, 'Your report has been saved for review.');
+      const next = {
+        ...state,
+        reports: [report, ...state.reports],
+        properties: state.properties.map((property) =>
+          property.id === propertyId ? { ...property, reportCount: (property.reportCount || 0) + 1 } : property,
+        ),
+      };
+      return notify(next, 'Your report has been saved for review.');
     }
 
     case A['ESCROW/START']: {
       if (!roleAllowed(action, 'renter')) return state;
-      if (state.escrow.status === 'held') return state;
+      if (state.escrow.status !== 'not_started') return state;
       return notify(
         { ...state, escrow: { ...state.escrow, status: 'held', attempts: 1, amount: action.amount || state.escrow.amount, error: null } },
         'Deposit held',

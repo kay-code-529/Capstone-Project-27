@@ -7,7 +7,11 @@ import AdminDashboardPage from './AdminDashboardPage.jsx';
 
 test('admin can verify an inspection-complete policy-compliant listing', () => {
   const allTrue = { premisesMatchPhotos: true, utilitiesConfirmed: true, landlordIdChecked: true, advanceWithinPolicy: true, noDuplicateListing: true };
-  const inspected = appReducer(initialAppState, { type: A['INSPECTION/COMPLETE'], id: 'RS-771', actorRole: 'inspector', items: allTrue, notes: 'All verified on site.' });
+  const seed = {
+    ...initialAppState,
+    properties: initialAppState.properties.map((p) => (p.id === 'RS-771' ? { ...p, advanceMonths: 6 } : p)),
+  };
+  const inspected = appReducer(seed, { type: A['INSPECTION/COMPLETE'], id: 'RS-771', actorRole: 'inspector', items: allTrue, notes: 'All verified on site.' });
   const verified = appReducer(inspected, { type: A['ADMIN/VERIFY'], id: 'RS-771', actorRole: 'admin' });
   expect(verified.properties.find((p) => p.id === 'RS-771').status).toBe('verified');
 });

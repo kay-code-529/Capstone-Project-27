@@ -30,9 +30,15 @@ export default function HandoverPage() {
         <p>Status: {escrow.status}</p>
         <p>Amount: GH₵ {Number(escrow.amount || 0).toLocaleString('en-GH')} (demo)</p>
         <div className="cluster">
-          <Button onClick={() => dispatch({ type: A['ESCROW/START'], actorRole: 'renter', amount: escrow.amount || 19200 })}>Start hold simulation</Button>
-          <Button variant="secondary" onClick={() => dispatch({ type: A['ESCROW/FAIL'], actorRole: 'renter', error: 'connection interrupted' })}>Simulate failure</Button>
-          <Button variant="secondary" onClick={() => dispatch({ type: A['ESCROW/RETRY'], actorRole: 'renter' })}>Retry</Button>
+          {escrow.status === 'not_started' && (
+            <Button onClick={() => dispatch({ type: A['ESCROW/START'], actorRole: 'renter', amount: escrow.amount || 19200 })}>Start hold simulation</Button>
+          )}
+          {escrow.status === 'held' && (
+            <Button variant="secondary" onClick={() => dispatch({ type: A['ESCROW/FAIL'], actorRole: 'renter', error: 'connection interrupted' })}>Simulate failure</Button>
+          )}
+          {escrow.status === 'failed' && (
+            <Button variant="secondary" onClick={() => dispatch({ type: A['ESCROW/RETRY'], actorRole: 'renter' })}>Retry</Button>
+          )}
         </div>
       </section>
 

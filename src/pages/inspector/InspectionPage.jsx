@@ -34,7 +34,7 @@ export default function InspectionPage() {
       setError('All five checks and inspection notes are required before approval.');
       return;
     }
-    dispatch({ type: A['INSPECTION/COMPLETE'], actorRole: 'inspector', id: property.id, items, notes, inspectorName: 'RentSafe Inspector' });
+    dispatch({ type: A['INSPECTION/COMPLETE'], actorRole: 'inspector', id: property.id, items: { ...items, advanceWithinPolicy: property.advanceMonths <= 6, noDuplicateListing: !property.duplicateFlag }, notes, inspectorName: 'RentSafe Inspector' });
     setApproved(true);
     setError('');
   };

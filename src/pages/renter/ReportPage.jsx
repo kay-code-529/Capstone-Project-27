@@ -17,7 +17,7 @@ export default function ReportPage() {
   const { dispatch } = useAppData();
   const [submitted, setSubmitted] = useState(false);
   const [form, setForm] = useState({
-    propertyId: '#RS-2894',
+    propertyId: 'RS-2894',
     issueType: ISSUE_TYPES[0],
     detail: '',
     evidenceName: '',

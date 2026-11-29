@@ -10,6 +10,7 @@ export default function AdminDashboardPage() {
   const verified = state.properties.filter((p) => p.status === 'verified');
   const duplicates = state.properties.filter((p) => p.duplicateFlag);
   const highRisk = state.properties.filter((p) => calculateTrustScore(p).riskBand === 'high');
+  const pendingVerification = state.properties.filter((p) => p.status === 'inspection_complete');
 
   return (
     <DashboardLayout role="admin" title="Inspection & Trust Operations">
@@ -25,6 +26,20 @@ export default function AdminDashboardPage() {
         </div>
       </section>
 
+      <section className="card stack" style={{ marginTop: '1rem' }} aria-labelledby="pending-verification">
+        <h2 id="pending-verification">Pending admin verification</h2>
+        {pendingVerification.length === 0 ? <p>No listings awaiting final verification.</p> : pendingVerification.map((property) => (
+          <article key={property.id} className="stack">
+            <strong>{property.id} • {property.title}</strong>
+            <p>Status: inspection complete. Final admin decision required.</p>
+            <div className="cluster">
+              <Button onClick={() => dispatch({ type: A['ADMIN/VERIFY'], actorRole: 'admin', id: property.id })}>Verify listing</Button>
+              <Button variant="secondary" onClick={() => dispatch({ type: A['ADMIN/REQUEST_CHANGES'], actorRole: 'admin', id: property.id, reason: 'Admin review requires changes before verification.' })}>Request changes</Button>
+            </div>
+          </article>
+        ))}
+      </section>
+
       <section className="card stack" style={{ marginTop: '1rem' }} aria-labelledby="flagged-duplicates">
         <h2 id="flagged-duplicates">Flagged duplicates</h2>
         {duplicates.length === 0 ? <p>No duplicate pairs pending.</p> : duplicates.map((property) => (
@@ -34,7 +49,6 @@ export default function AdminDashboardPage() {
             <div className="cluster">
               <Button variant="secondary" onClick={() => dispatch({ type: A['ADMIN/KEEP_BOTH'], actorRole: 'admin', ids: [property.id] })}>Keep both</Button>
               <Button variant="danger" onClick={() => dispatch({ type: A['ADMIN/REMOVE_ONE'], actorRole: 'admin', id: property.id, reason: 'Duplicate listing' })}>Remove one</Button>
-              <Button variant="ghost">Review duplicate evidence</Button>
             </div>
           </article>
         ))}
@@ -52,8 +66,7 @@ export default function AdminDashboardPage() {
                 <p>{trust.score} / 100 Trust • {trust.riskBand} risk</p>
                 <p>{property.advanceMonths > 6 ? 'Advance Policy Flag' : 'Renter Protection Hold'}</p>
                 <div className="cluster">
-                  <Button variant="secondary" onClick={() => dispatch({ type: A['ADMIN/RESOLVE_HIGH_RISK'], actorRole: 'admin', id: property.id, decision: 'reviewed' })}>Review</Button>
-                  <Button variant="ghost">Policy Alert</Button>
+                  <Button variant="secondary" onClick={() => dispatch({ type: A['ADMIN/RESOLVE_HIGH_RISK'], actorRole: 'admin', id: property.id, decision: 'reviewed' })}>Mark reviewed</Button>
                 </div>
               </article>
             );

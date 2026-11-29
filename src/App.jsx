@@ -40,8 +40,8 @@ export default function App() {
             <Route path="/" element={<PublicLayout><HomePage /></PublicLayout>} />
             <Route path="/browse" element={<PublicLayout><BrowsePage /></PublicLayout>} />
             <Route path="/property/:id" element={<PublicLayout><PropertyDetailPage /></PublicLayout>} />
-            <Route path="/how-verification-works" element={<PublicLayout><Placeholder title="How Verification Works" /></PublicLayout>} />
-            <Route path="/support" element={<PublicLayout><Placeholder title="Help desk" /></PublicLayout>} />
+            <Route path="/how-verification-works" element={<PublicLayout><Placeholder title="How verification works" /><div className="container section"><p>This prototype demonstrates a three-step flow: submit, inspect, and verify. See the home page for the full explainer.</p></div></PublicLayout>} />
+            <Route path="/support" element={<PublicLayout><Placeholder title="Help desk" /><div className="container section"><p>Demo support page. For real emergencies, contact local emergency services.</p></div></PublicLayout>} />
             <Route path="/login" element={<PublicLayout><LoginPage /></PublicLayout>} />
             <Route path="/signup" element={<PublicLayout><SignupPage /></PublicLayout>} />
             <Route path="/forgot-password" element={<PublicLayout><ForgotPasswordPage /></PublicLayout>} />
