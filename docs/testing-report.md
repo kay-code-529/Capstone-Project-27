@@ -5,7 +5,7 @@
 | Command | Result | Notes |
 |---|---|---|
 | `npm.cmd test -- --run` | PASS | `Test Files  17 passed (17)`, `Tests  59 passed (59)`. |
-| `npm.cmd run coverage` | PASS | Prior recorded run: Statements 66.34% (552/832), Branches 62.6% (427/682), Functions 60.12% (187/311), Lines 70.88% (487/687). Not 100%; gaps remain. |
+| `npm.cmd run coverage` | PASS | Statements 65.77% (567/862), Branches 59.34% (451/760), Functions 59.68% (191/320), Lines 70.62% (500/708). Not 100%; gaps remain in auth/renter/landlord/inspector pages and some reducer branches. |
 | `npm.cmd run build` | PASS | Vite build completed. Output: `dist/index.html`, `dist/assets/index-T8OX7Iqz.css`, `dist/assets/index-D_ZbM_Cx.js` (506.76 kB gzip 157.38 kB). Warning: chunk > 500 kB. |
 
 ## Browser verification
