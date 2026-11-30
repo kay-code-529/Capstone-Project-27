@@ -1,4 +1,4 @@
-import { SESSION_COOKIE_NAME } from '../config/session.js';
+import { baseSessionCookieOptions, SESSION_COOKIE_NAME } from '../config/session.js';
 import { ApiError, asyncHandler } from '../middleware/errors.js';
 
 function regenerateSession(req) {
@@ -30,7 +30,7 @@ export function createAuthController(service) {
 
     logout: asyncHandler(async (req, res) => {
       await destroySession(req);
-      res.clearCookie(SESSION_COOKIE_NAME, { path: '/' });
+      res.clearCookie(SESSION_COOKIE_NAME, baseSessionCookieOptions());
       res.status(204).end();
     }),
 

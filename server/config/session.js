@@ -6,6 +6,19 @@ export const SESSION_COOKIE_NAME = 'rentsafe.sid';
 
 const SESSION_LIFETIME_MS = 2 * 60 * 60 * 1000;
 
+export function baseSessionCookieOptions() {
+  return {
+    path: '/',
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: env.isProduction,
+  };
+}
+
+export function sessionCookieOptions() {
+  return { ...baseSessionCookieOptions(), maxAge: SESSION_LIFETIME_MS };
+}
+
 function createDefaultStore() {
   if (env.databaseUrl && env.nodeEnv !== 'test') {
     const PgStore = connectPgSimple(session);
@@ -31,11 +44,6 @@ export function createSessionMiddleware({ store, secret, useMemoryStore = false 
     resave: false,
     saveUninitialized: false,
     store: selectedStore,
-    cookie: {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: env.isProduction,
-      maxAge: SESSION_LIFETIME_MS,
-    },
+    cookie: sessionCookieOptions(),
   });
 }

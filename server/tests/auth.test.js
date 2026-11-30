@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import bcrypt from 'bcryptjs';
 import session from 'express-session';
 import request from 'supertest';
@@ -371,5 +371,56 @@ describe('auth API', () => {
     expect(fake.tokens).toHaveLength(1);
     expect(unknown.text).not.toContain('ama@example.com');
     expect(unknown.text).not.toContain(RESET_TOKEN);
+  });
+});
+
+describe('logout session cookie clearing', () => {
+  it('uses the same cookie attributes as session setup under a production-like env', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('DATABASE_URL', 'postgres://user:pass@localhost:5432/rentsafe_test');
+    vi.stubEnv('SESSION_SECRET', 'production-like-secret-with-more-than-32-characters');
+    vi.stubEnv('CLIENT_ORIGIN', 'https://rentsafe.example.test');
+    vi.resetModules();
+
+    try {
+      // No store is created here: the fake request only exercises the controller.
+      const { SESSION_COOKIE_NAME, sessionCookieOptions } = await import('../config/session.js');
+      const { createAuthController } = await import('../controllers/authController.js');
+
+      const setOptions = sessionCookieOptions();
+      expect(setOptions).toMatchObject({
+        path: '/',
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: true,
+      });
+
+      const clearCookie = vi.fn();
+      const end = vi.fn();
+      const res = { clearCookie, status: vi.fn(() => ({ end })) };
+      const req = { session: { destroy: (callback) => callback(null) } };
+
+      await createAuthController({}).logout(req, res, () => {});
+
+      expect(clearCookie).toHaveBeenCalledWith(SESSION_COOKIE_NAME, {
+        path: '/',
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: true,
+      });
+      const clearedOptions = clearCookie.mock.calls[0][1];
+      expect(clearedOptions).not.toHaveProperty('maxAge');
+      expect(clearedOptions).toMatchObject({
+        path: setOptions.path,
+        httpOnly: setOptions.httpOnly,
+        sameSite: setOptions.sameSite,
+        secure: setOptions.secure,
+      });
+      expect(res.status).toHaveBeenCalledWith(204);
+      expect(end).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
   });
 });
