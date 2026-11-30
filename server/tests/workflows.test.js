@@ -949,3 +949,81 @@ describe('admin list pagination', () => {
     expect(highRisk.body).toEqual(empty);
   });
 });
+
+describe('trust recomputation on high-risk resolution', () => {
+  it('recomputes trust when the property has no inspection record', async () => {
+    const state = seedState();
+    expect(state.inspections.filter((row) => row.propertyId === 'prop-3')).toHaveLength(0);
+    const { workflowService } = setup(state);
+
+    const result = await workflowService.resolveHighRisk(
+      IDS.admin,
+      'prop-3',
+      'No inspection record on file.',
+    );
+
+    expect(result.id).toBe('prop-3');
+    const latest = state.trustRecords.filter((row) => row.propertyId === 'prop-3').at(-1);
+    expect(latest).toMatchObject({ score: 75, band: 'Medium' });
+    expect(latest.factors.map((factor) => factor.label)).toContain('Utilities');
+    expect(latest.factors.map((factor) => factor.label)).not.toContain('Renter reports');
+  });
+
+  it('decrements reportCount for resolved reports and drops the stale report deduction', async () => {
+    const state = seedState();
+    const property = state.properties.find((row) => row.id === 'prop-1');
+    property.inspectedAt = '2026-11-07T00:00:00.000Z';
+    property.reportCount = 1;
+    const inspection = state.inspections.find((row) => row.propertyId === 'prop-1');
+    inspection.items = allChecksTrue();
+    state.reports = [
+      {
+        id: 'rep-open',
+        reporterId: IDS.renter,
+        propertyId: 'prop-1',
+        caseRef: 'RS-CASE-010',
+        issueType: 'Misleading listing',
+        description: 'Photos differ from the premises.',
+        contactEmail: 'renter@example.com',
+        evidence: [],
+        status: 'awaiting_review',
+      },
+      {
+        id: 'rep-closed',
+        reporterId: IDS.otherRenter,
+        propertyId: 'prop-1',
+        caseRef: 'RS-CASE-011',
+        issueType: 'Duplicate listing',
+        description: 'Already handled.',
+        contactEmail: 'other-renter@example.com',
+        evidence: [],
+        status: 'resolved',
+      },
+    ];
+    state.trustRecords = [
+      {
+        id: 'trust-stale',
+        propertyId: 'prop-1',
+        score: 75,
+        band: 'Medium',
+        factors: [{ label: 'Renter reports', deduction: 10, detail: '1 unresolved renter report(s)' }],
+        assessedAt: '2026-11-28T00:00:00.000Z',
+      },
+    ];
+    const { workflowService, transaction } = setup(state);
+
+    const result = await workflowService.resolveHighRisk(
+      IDS.admin,
+      'prop-1',
+      'Reports reviewed and closed.',
+    );
+
+    expect(result.reportCount).toBe(0);
+    expect(property.reportCount).toBe(0);
+    expect(state.reports.map((row) => row.status)).toEqual(['resolved', 'resolved']);
+    const latest = state.trustRecords.filter((row) => row.propertyId === 'prop-1').at(-1);
+    expect(latest).toMatchObject({ score: 85, band: 'Low' });
+    expect(latest.factors.map((factor) => factor.label)).not.toContain('Renter reports');
+    expect(transaction).toHaveBeenCalledTimes(1);
+  });
+});

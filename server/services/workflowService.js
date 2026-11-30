@@ -275,9 +275,10 @@ function toPublicProperty(value) {
 
 function inspectionForTrust(value) {
   const inspection = toPublicInspection(value);
+  const items = inspection?.items ?? {};
   return {
     ...inspection,
-    items: { utilitiesConfirmed: inspection.items['Utilities confirmed'] === true },
+    items: { utilitiesConfirmed: items['Utilities confirmed'] === true },
   };
 }
 
@@ -774,15 +775,26 @@ export function createWorkflowService({
 
     return transaction(async (tx) => {
       const reports = (await reportRepository.listByProperty(propertyId, tx)).map(plain);
+      let resolvedCount = 0;
       for (const report of reports) {
         if (!RESOLVED_REPORT_STATUSES.has(report.status)) {
           await reportRepository.update(report.id, { status: 'resolved' }, tx);
+          resolvedCount += 1;
         }
+      }
+      let currentProperty = property;
+      if (resolvedCount > 0) {
+        const updatedProperty = await propertyRepository.update(
+          propertyId,
+          { reportCount: Math.max(0, Number(property.reportCount ?? 0) - resolvedCount) },
+          tx,
+        );
+        if (updatedProperty) currentProperty = plain(updatedProperty);
       }
       await writeAudit(actorId, 'HIGH_RISK_RESOLVED', 'Property', propertyId, auditReason, tx);
       const inspection = await inspectionRepository.latest(propertyId, tx);
       await recordTrust(propertyId, actorId, inspection, tx);
-      return toPublicProperty(property);
+      return toPublicProperty(currentProperty);
     });
   }
 
