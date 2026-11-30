@@ -61,7 +61,7 @@ export function createWorkflowController(service) {
     }),
 
     duplicates: asyncHandler(async (req, res) => {
-      res.status(200).json(await service.listDuplicates());
+      res.status(200).json(await service.listDuplicates(req.query));
     }),
 
     resolveDuplicate: asyncHandler(async (req, res) => {
@@ -75,7 +75,7 @@ export function createWorkflowController(service) {
     }),
 
     highRisk: asyncHandler(async (req, res) => {
-      res.status(200).json(await service.listHighRisk());
+      res.status(200).json(await service.listHighRisk(req.query));
     }),
 
     resolveHighRisk: asyncHandler(async (req, res) => {

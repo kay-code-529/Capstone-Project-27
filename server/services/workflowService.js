@@ -34,6 +34,16 @@ function isObject(value) {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+/**
+ * Sequelize finder/mutation methods take an options object, never a bare
+ * transaction. Injected repositories receive a raw transaction handle, so the
+ * default adapters normalise it here while preserving explicit options.
+ */
+export function optionsForTransaction(tx, options) {
+  if (isObject(options)) return options;
+  return tx ? { transaction: tx } : {};
+}
+
 function validationError(details) {
   return new ApiError(422, 'VALIDATION_FAILED', 'Request validation failed.', details);
 }
@@ -151,7 +161,11 @@ function paginate(rows, query) {
 function toPublicViewing(value) {
   const row = plain(value);
   if (!row) return null;
-  const requestedAt = row.requestedAt ? String(row.requestedAt) : null;
+  const requestedAt = row.requestedAt instanceof Date
+    ? row.requestedAt.toISOString()
+    : row.requestedAt
+      ? String(row.requestedAt)
+      : null;
   const projected = {};
   for (const field of [
     'id',
@@ -275,21 +289,22 @@ function requiredReason(reason, field = 'reason') {
   return value;
 }
 
-function modelRepository(Model, extras = {}) {
+export function modelRepository(Model, extras = {}) {
   const repository = {
-    async findById(id, options) {
-      return Model.findByPk(id, options);
+    async findById(id, tx, options) {
+      return Model.findByPk(id, optionsForTransaction(tx, options));
     },
-    async findAll(options) {
-      return Model.findAll(options);
+    async findAll(tx, options) {
+      return Model.findAll(optionsForTransaction(tx, options));
     },
-    async create(values, options) {
-      return Model.create(values, options);
+    async create(values, tx, options) {
+      return Model.create(values, optionsForTransaction(tx, options));
     },
-    async update(id, values, options) {
-      const row = await Model.findByPk(id, options);
+    async update(id, values, tx, options) {
+      const findOptions = optionsForTransaction(tx, options);
+      const row = await Model.findByPk(id, findOptions);
       if (!row) return null;
-      await row.update(values, options);
+      await row.update(values, findOptions);
       return row;
     },
     ...extras,
@@ -679,7 +694,7 @@ export function createWorkflowService({
     return transaction(async (tx) => {
       const updated = await propertyRepository.update(id, { status: 'rejected' }, tx);
       await writeAudit(actorId, 'PROPERTY_REJECTED', 'Property', id, auditReason, tx);
-      const inspection = await inspectionRepository.latest(id);
+      const inspection = await inspectionRepository.latest(id, tx);
       await recordTrust(id, actorId, inspection, tx);
       return toPublicProperty(updated);
     });
@@ -715,19 +730,20 @@ export function createWorkflowService({
         tx,
       );
       await writeAudit(actorId, 'DUPLICATE_RESOLVED', 'DuplicateFlag', id, reason.trim(), tx);
-      const inspection = await inspectionRepository.latest(duplicate.propertyId);
+      const inspection = await inspectionRepository.latest(duplicate.propertyId, tx);
       await recordTrust(duplicate.propertyId, actorId, inspection, tx);
       return toPublicDuplicate(updated);
     });
   }
 
-  async function listDuplicates() {
+  async function listDuplicates(query = {}) {
     const rows = (await duplicateRepository.findAll()).map(plain);
-    return {
-      data: rows
+    return paginate(
+      rows
         .filter((row) => OPEN_DUPLICATE_STATUSES.has(row.status))
         .map(toPublicDuplicate),
-    };
+      query,
+    );
   }
 
   async function highRiskEntries() {
@@ -741,29 +757,30 @@ export function createWorkflowService({
     return entries.filter((entry) => ['Medium', 'High'].includes(entry.assessment?.band));
   }
 
-  async function listHighRisk() {
-    return {
-      data: (await highRiskEntries()).map(({ property, assessment }) => ({
+  async function listHighRisk(query = {}) {
+    return paginate(
+      (await highRiskEntries()).map(({ property, assessment }) => ({
         property: toPublicProperty(property),
         trust: trustService.toPublicReport(assessment),
       })),
-    };
+      query,
+    );
   }
 
   async function resolveHighRisk(adminId, propertyId, reason) {
     const actorId = await loadActor(adminId, 'ADMIN');
     const auditReason = requiredReason(reason);
     const property = await getProperty(propertyId);
-    const reports = (await reportRepository.listByProperty(propertyId)).map(plain);
 
     return transaction(async (tx) => {
+      const reports = (await reportRepository.listByProperty(propertyId, tx)).map(plain);
       for (const report of reports) {
         if (!RESOLVED_REPORT_STATUSES.has(report.status)) {
           await reportRepository.update(report.id, { status: 'resolved' }, tx);
         }
       }
       await writeAudit(actorId, 'HIGH_RISK_RESOLVED', 'Property', propertyId, auditReason, tx);
-      const inspection = await inspectionRepository.latest(propertyId);
+      const inspection = await inspectionRepository.latest(propertyId, tx);
       await recordTrust(propertyId, actorId, inspection, tx);
       return toPublicProperty(property);
     });
@@ -854,7 +871,7 @@ export function createWorkflowService({
           { reportCount: Number(property.reportCount ?? 0) + 1 },
           tx,
         );
-        const inspection = await inspectionRepository.latest(input.propertyId);
+        const inspection = await inspectionRepository.latest(input.propertyId, tx);
         await recordTrust(input.propertyId, actorId, inspection, tx);
       }
       return toPublicReport(created);
@@ -886,7 +903,7 @@ export function createWorkflowService({
             tx,
           );
         }
-        const inspection = await inspectionRepository.latest(report.propertyId);
+        const inspection = await inspectionRepository.latest(report.propertyId, tx);
         await recordTrust(report.propertyId, actorId, inspection, tx);
       }
       await writeAudit(
@@ -960,11 +977,11 @@ export function createDefaultWorkflowService() {
           : work();
 
       const trustRepository = {
-        async latest(propertyId, options) {
+        async latest(propertyId, tx, options) {
           return models.TrustAssessment.findOne({
             where: { propertyId },
             order: [['assessedAt', 'DESC']],
-            ...options,
+            ...optionsForTransaction(tx, options),
           });
         },
         async record(values) {
@@ -978,23 +995,26 @@ export function createDefaultWorkflowService() {
         propertyRepository: modelRepository(models.Property),
         viewingRepository: modelRepository(models.ViewingRequest),
         inspectionRepository: modelRepository(models.Inspection, {
-          async latest(propertyId, options) {
+          async latest(propertyId, tx, options) {
             return models.Inspection.findOne({
               where: { propertyId },
               order: [['completedAt', 'DESC']],
-              ...options,
+              ...optionsForTransaction(tx, options),
             });
           },
         }),
         duplicateRepository: modelRepository(models.DuplicateFlag),
         reportRepository: modelRepository(models.Report, {
-          async listByProperty(propertyId, options) {
-            return models.Report.findAll({ where: { propertyId }, ...options });
+          async listByProperty(propertyId, tx, options) {
+            return models.Report.findAll({
+              where: { propertyId },
+              ...optionsForTransaction(tx, options),
+            });
           },
         }),
         auditRepository: modelRepository(models.AuditLog, {
-          async record(values, options) {
-            return models.AuditLog.create(values, options);
+          async record(values, tx, options) {
+            return models.AuditLog.create(values, optionsForTransaction(tx, options));
           },
         }),
         userRepository: modelRepository(models.User),

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app.js';
 import { createAuthService } from '../services/authService.js';
 import { createTrustService } from '../services/trustService.js';
-import { createWorkflowService } from '../services/workflowService.js';
+import { createWorkflowService, modelRepository } from '../services/workflowService.js';
 
 const PASSWORD = 'StrongPass1';
 const CHECKS = [
@@ -204,19 +204,23 @@ function seedState() {
 function createRepository(rows, prefix) {
   const created = [];
   const updates = [];
+  const calls = [];
   const copy = (row) => (row ? { ...row } : null);
 
   return {
     rows,
     created,
     updates,
-    async findById(id) {
+    calls,
+    async findById(id, options) {
+      calls.push({ method: 'findById', id, options });
       return copy(rows.find((row) => String(row.id) === String(id)));
     },
-    async findAll() {
+    async findAll(options) {
+      calls.push({ method: 'findAll', options });
       return rows.map(copy);
     },
-    async create(values) {
+    async create(values, options) {
       const row = {
         id: `${prefix}-${rows.length + 1}`,
         createdAt: new Date().toISOString(),
@@ -225,16 +229,22 @@ function createRepository(rows, prefix) {
       };
       rows.push(row);
       created.push(copy(row));
+      calls.push({ method: 'create', values: { ...values }, options });
       return copy(row);
     },
-    async update(id, values) {
+    async update(id, values, options) {
       const row = rows.find((candidate) => String(candidate.id) === String(id));
       if (!row) return null;
       Object.assign(row, values);
       updates.push({ id, values: { ...values } });
+      calls.push({ method: 'update', id, values: { ...values }, options });
       return copy(row);
     },
   };
+}
+
+function allRepositoryCalls(repositories) {
+  return Object.values(repositories).flatMap((repository) => repository.calls ?? []);
 }
 
 function createFakeModels() {
@@ -310,12 +320,14 @@ function setup(state = seedState()) {
   };
   const duplicateRepository = createRepository(state.duplicates, 'dup');
   const reportRepository = createRepository(state.reports, 'rep');
-  reportRepository.listByProperty = async (propertyId) =>
-    state.reports
+  reportRepository.listByProperty = async (propertyId, options) => {
+    reportRepository.calls.push({ method: 'listByProperty', propertyId, options });
+    return state.reports
       .filter((row) => String(row.propertyId) === String(propertyId))
       .map((row) => ({ ...row }));
+  };
   const auditRepository = createRepository(state.auditRecords, 'audit');
-  auditRepository.record = async (values) => auditRepository.create(values);
+  auditRepository.record = async (values, options) => auditRepository.create(values, options);
 
   const trustRepository = {
     records: state.trustRecords,
@@ -332,7 +344,8 @@ function setup(state = seedState()) {
     },
   };
   const trustService = createTrustService({ trustRepository });
-  const transaction = vi.fn(async (work) => work());
+  const transactionToken = { id: `tx-${state.properties.length}-${state.viewings.length}` };
+  const transaction = vi.fn(async (work) => work(transactionToken));
   const { User, PasswordResetToken } = createFakeModels();
   const userRepository = { async findById(id) { return User.findByPk(id); } };
   const workflowService = createWorkflowService({
@@ -358,6 +371,7 @@ function setup(state = seedState()) {
     app,
     state,
     transaction,
+    transactionToken,
     repositories: {
       property: propertyRepository,
       viewing: viewingRepository,
@@ -717,5 +731,221 @@ describe('workflow service boundaries', () => {
     ).rejects.toMatchObject({ status: 403, code: 'FORBIDDEN' });
     expect(repositories.property.rows[0]).toEqual(before);
     expect(repositories.audit.rows).toEqual([]);
+  });
+});
+
+describe('viewing date projection', () => {
+  it('derives preferred fields from real Date values across midnight', async () => {
+    const state = seedState();
+    state.viewings.push(
+      {
+        id: 'view-date-evening',
+        propertyId: 'prop-1',
+        renterId: IDS.renter,
+        requestedAt: new Date('2026-12-31T23:45:00.000Z'),
+        phone: '0245550100',
+        message: 'Evening slot',
+        status: 'pending',
+        respondedAt: null,
+      },
+      {
+        id: 'view-date-morning',
+        propertyId: 'prop-1',
+        renterId: IDS.renter,
+        requestedAt: new Date('2027-01-01T00:15:00.000Z'),
+        phone: '0245550100',
+        message: 'Morning slot',
+        status: 'pending',
+        respondedAt: null,
+      },
+    );
+    const { app } = setup(state);
+    const agent = request.agent(app);
+    const token = await csrfToken(agent);
+    await login(agent, token, EMAILS.admin);
+
+    const response = await agent.get('/api/viewing-requests');
+    expect(response.status).toBe(200);
+    const byId = Object.fromEntries(response.body.data.map((row) => [row.id, row]));
+    expect(byId['view-date-evening']).toMatchObject({
+      preferredDate: '2026-12-31',
+      preferredTime: '23:45',
+      requestedAt: '2026-12-31T23:45:00.000Z',
+    });
+    expect(byId['view-date-morning']).toMatchObject({
+      preferredDate: '2027-01-01',
+      preferredTime: '00:15',
+      requestedAt: '2027-01-01T00:15:00.000Z',
+    });
+  });
+});
+
+describe('default repository transaction adapter', () => {
+  it('passes { transaction: tx } to Sequelize instead of a raw transaction', async () => {
+    const modelCalls = [];
+    const fakeModel = {
+      async findByPk(id, options) {
+        modelCalls.push({ method: 'findByPk', id, options });
+        return {
+          id,
+          async update(values, options) {
+            modelCalls.push({ method: 'instance.update', values, options });
+            return { id, ...values };
+          },
+        };
+      },
+      async findAll(options) {
+        modelCalls.push({ method: 'findAll', options });
+        return [];
+      },
+      async create(values, options) {
+        modelCalls.push({ method: 'create', values, options });
+        return values;
+      },
+    };
+    const repository = modelRepository(fakeModel);
+    const tx = { id: 'sequelize-tx' };
+
+    await repository.findById('prop-1', tx);
+    await repository.findAll();
+    await repository.create({ id: 'new-row' }, tx);
+    await repository.update('prop-1', { status: 'verified' }, tx);
+
+    expect(modelCalls.map((call) => call.options)).toEqual([
+      { transaction: tx },
+      {},
+      { transaction: tx },
+      { transaction: tx },
+      { transaction: tx },
+    ]);
+    expect(modelCalls[0].options).not.toBe(tx);
+
+    const explicit = { where: { id: 'prop-1' }, transaction: tx };
+    await repository.findById('prop-1', null, explicit);
+    expect(modelCalls[5].options).toBe(explicit);
+  });
+});
+
+describe('workflow transaction propagation', () => {
+  function completedState() {
+    const state = seedState();
+    state.inspections.push({
+      id: 'insp-3',
+      propertyId: 'prop-3',
+      inspectorId: IDS.inspector,
+      status: 'completed',
+      items: allChecksTrue(),
+      notes: 'Verified on site.',
+      completedAt: '2026-11-07T00:00:00.000Z',
+    });
+    return state;
+  }
+
+  const scenarios = [
+    {
+      name: 'inspection completion',
+      run: (service) =>
+        service.completeInspection(IDS.inspector, 'insp-1', {
+          items: allChecksTrue(),
+          notes: 'All five checks passed.',
+        }),
+    },
+    {
+      name: 'inspection change request',
+      run: (service) =>
+        service.requestInspectionChanges(IDS.inspector, 'insp-1', { reason: 'Fix the kitchen photo.' }),
+    },
+    {
+      name: 'property verification',
+      state: completedState,
+      run: (service) => service.verifyProperty(IDS.admin, 'prop-3', 'Inspection passed.'),
+    },
+    {
+      name: 'property rejection',
+      state: completedState,
+      run: (service) => service.rejectProperty(IDS.admin, 'prop-3', 'Material mismatch.'),
+    },
+    {
+      name: 'duplicate resolution',
+      run: (service) => service.resolveDuplicate(IDS.admin, 'dup-1', 'KEEP_BOTH', 'Distinct units.'),
+    },
+    {
+      name: 'high-risk resolution',
+      run: (service) => service.resolveHighRisk(IDS.admin, 'prop-1', 'Risk addressed.'),
+    },
+    {
+      name: 'report submission with a property',
+      run: (service) =>
+        service.submitReport(IDS.renter, {
+          propertyId: 'prop-1',
+          issueType: 'Misleading listing',
+          description: 'Photos differ from the premises.',
+          contactEmail: 'renter@example.com',
+        }),
+    },
+    {
+      name: 'report status update',
+      run: (service) => service.updateReportStatus(IDS.admin, 'rep-1', 'resolved'),
+    },
+  ];
+
+  it('gives every write in each multi-table mutation the same transaction handle', async () => {
+    for (const scenario of scenarios) {
+      const { workflowService, repositories, transaction, transactionToken } = setup(
+        scenario.state ? scenario.state() : seedState(),
+      );
+      await scenario.run(workflowService);
+
+      const writeCalls = allRepositoryCalls(repositories).filter((call) =>
+        ['create', 'update', 'listByProperty'].includes(call.method),
+      );
+      expect(writeCalls.length, scenario.name).toBeGreaterThan(1);
+      expect(
+        writeCalls.every((call) => call.options === transactionToken),
+        `${scenario.name}: ${JSON.stringify(writeCalls.map((call) => call.method))}`,
+      ).toBe(true);
+      expect(transaction, scenario.name).toHaveBeenCalledTimes(1);
+    }
+  });
+});
+
+describe('admin list pagination', () => {
+  it('paginates duplicate and high-risk lists with the standard fields', async () => {
+    const { app } = setup();
+    const agent = request.agent(app);
+    const token = await csrfToken(agent);
+    await login(agent, token, EMAILS.admin);
+
+    const duplicates = await agent.get('/api/admin/duplicates?page=1&pageSize=1');
+    expect(duplicates.status).toBe(200);
+    expect(duplicates.body.pagination).toEqual({ page: 1, pageSize: 1, totalItems: 2, totalPages: 2 });
+    expect(duplicates.body.data).toHaveLength(1);
+
+    const secondPage = await agent.get('/api/admin/duplicates?page=2&pageSize=1');
+    expect(secondPage.body.data).toHaveLength(1);
+    expect(secondPage.body.pagination).toEqual({ page: 2, pageSize: 1, totalItems: 2, totalPages: 2 });
+
+    const highRisk = await agent.get('/api/admin/high-risk?page=1&pageSize=1');
+    expect(highRisk.status).toBe(200);
+    expect(highRisk.body.pagination).toEqual({ page: 1, pageSize: 1, totalItems: 2, totalPages: 2 });
+    expect(highRisk.body.data).toHaveLength(1);
+  });
+
+  it('returns the standard empty list shape for admin lists', async () => {
+    const state = seedState();
+    state.duplicates = state.duplicates.filter(
+      (row) => !['open', 'under_review'].includes(row.status),
+    );
+    state.trustRecords = state.trustRecords.map((row) => ({ ...row, band: 'Low' }));
+    const { app } = setup(state);
+    const agent = request.agent(app);
+    const token = await csrfToken(agent);
+    await login(agent, token, EMAILS.admin);
+
+    const empty = { data: [], pagination: { page: 1, pageSize: 12, totalItems: 0, totalPages: 0 } };
+    const duplicates = await agent.get('/api/admin/duplicates');
+    expect(duplicates.body).toEqual(empty);
+    const highRisk = await agent.get('/api/admin/high-risk');
+    expect(highRisk.body).toEqual(empty);
   });
 });
