@@ -3,22 +3,39 @@ import { resolve } from 'node:path';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
+import { createSessionMiddleware } from './config/session.js';
 import { env } from './config/env.js';
 import healthRoutes from './routes/health.js';
+import { createAuthRoutes } from './routes/auth.js';
+import { createDefaultAuthService } from './services/authService.js';
+import { csrfProtect } from './middleware/csrf.js';
+import { ApiError, errorHandler } from './middleware/errors.js';
 
 const distDirectory = resolve(process.cwd(), 'dist');
 const distIndex = resolve(distDirectory, 'index.html');
 
-export function createApp() {
+export function createApp(options = {}) {
   const app = express();
 
   app.disable('x-powered-by');
   app.use(helmet());
   app.use(cors({ origin: env.clientOrigin, credentials: true }));
   app.use(express.json());
+  app.use(
+    createSessionMiddleware({
+      store: options.sessionStore,
+      secret: options.sessionSecret,
+      useMemoryStore: env.nodeEnv === 'test',
+    }),
+  );
 
   const api = express.Router();
+  api.use(csrfProtect);
   api.use(healthRoutes);
+  api.use(
+    '/auth',
+    createAuthRoutes({ authService: options.authService ?? createDefaultAuthService() }),
+  );
   app.use('/api', api);
 
   if (existsSync(distIndex)) {
@@ -36,32 +53,10 @@ export function createApp() {
   }
 
   app.use((req, res, next) => {
-    const error = new Error(`No route for ${req.method} ${req.path}`);
-    error.status = 404;
-    error.code = 'NOT_FOUND';
-    error.expose = true;
-    next(error);
+    next(new ApiError(404, 'NOT_FOUND', `No route for ${req.method} ${req.path}`));
   });
 
-  app.use((error, req, res, next) => {
-    let status =
-      Number.isInteger(error.status) && error.status >= 400 && error.status < 600
-        ? error.status
-        : 500;
-    let code = error.code || (status === 500 ? 'INTERNAL_ERROR' : 'REQUEST_FAILED');
-    let message =
-      status === 500 && !error.expose ? 'Unexpected server error' : error.message;
-
-    if (error.type === 'entity.parse.failed') {
-      status = 400;
-      code = 'REQUEST_FAILED';
-      message = 'Malformed JSON request';
-    }
-
-    res.status(status).json({
-      error: { code, message, details: error.details ?? null },
-    });
-  });
+  app.use(errorHandler);
 
   return app;
 }

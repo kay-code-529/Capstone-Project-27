@@ -1,0 +1,117 @@
+# RentSafe Ghana API Contract
+
+**Status:** Planned contract for implementation. Every endpoint in this document must have tests before it is considered complete.
+
+## Conventions
+
+- Base path: `/api`.
+- Resource URLs use plural nouns; query and response fields use `camelCase`; enum values use `UPPER_SNAKE`.
+- Requests and responses are JSON except `/api/uploads`, which is `multipart/form-data`.
+- Cookies: the session cookie is `rentsafe.sid`, `HttpOnly`, `SameSite=Lax`, `Secure` in production. It is regenerated on successful login and destroyed on logout.
+- CSRF: a safe API request (for example `GET /api/health` or `GET /api/auth/me`) issues `XSRF-TOKEN` when it is absent. That cookie is JS-readable (`HttpOnly=false`), `SameSite=Lax`, and `Secure` in production. Unsafe methods require `X-XSRF-TOKEN` matching that cookie; a missing or mismatched value returns `403 CSRF_FAILED`.
+- All list responses use `{ data, pagination }` with `page`, `pageSize`, `totalItems`, `totalPages`.
+- All errors use:
+
+```json
+{ "error": { "code": "MACHINE_CODE", "message": "Human readable", "details": null } }
+```
+
+| Status | Meaning |
+|---|---|
+| 400 | Malformed request body or query |
+| 401 | Not authenticated |
+| 403 | Authenticated but not authorized, or CSRF failed |
+| 404 | Resource not found |
+| 409 | Conflict / invalid state transition |
+| 410 | Expired or used resource |
+| 415 | Unsupported media type |
+| 413 | Payload too large |
+| 422 | Validation failed; `details` names fields |
+| 429 | Rate limited |
+| 500 | Unexpected error; no internal detail exposed |
+
+## Auth
+
+| Method | Path | Auth | Request | Success |
+|---|---|---|---|---|
+| POST | `/api/auth/register` | public | `{ fullName, email, phone, password, confirmPassword, role }` where role is `RENTER` or `LANDLORD` | 201 `{ user }` |
+| POST | `/api/auth/login` | public | `{ email, password }` | 200 `{ user }` + session cookie |
+| POST | `/api/auth/logout` | session | empty | 204 |
+| GET | `/api/auth/me` | session | none | 200 `{ user }` |
+| POST | `/api/auth/password-reset/request` | public | `{ email }` | 202 generic acceptance message |
+| POST | `/api/auth/password-reset/:token` | public | `{ password, confirmPassword }` | 200 `{ message }` |
+
+Admin and inspector accounts are provisioned by seeder or PM-approved process, not public self-registration. Roles are accepted as `RENTER`/`LANDLORD` and returned in upper case. Passwords are bcrypt-hashed and never returned. Password reset tokens are random, stored only as SHA-256 hashes, expire after one hour, and are single use; both unknown-email reset requests and known-email requests receive the same generic `202` response.
+
+Auth error codes: `UNAUTHENTICATED` (401), `INVALID_CREDENTIALS` (401), `FORBIDDEN` (403), `CSRF_FAILED` (403), `EMAIL_IN_USE` (409), `RESET_EXPIRED` (410), `VALIDATION_FAILED` (422, with field `details`), `RATE_LIMITED` (429).
+
+## Properties
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | `/api/properties` | public | Filters: `query`, `area`, `type`, `minPrice`, `maxPrice`, `bedrooms`, `verification`, `maxRisk`, `page`, `pageSize`, `sort` |
+| GET | `/api/properties/:id` | public | Public-safe property detail |
+| GET | `/api/properties/:id/trust-report` | public | `{ score, band, factors }`; no raw internal fields |
+| GET | `/api/properties/:id/timeline` | public | `{ steps: [{ label, date, note, done }] }` |
+| POST | `/api/properties` | landlord | Creates `DRAFT` or `SUBMITTED`; cannot set `VERIFIED` |
+| PATCH | `/api/properties/:id` | owner/admin | Partial update; status validated by `transitionListing` |
+
+## Saved homes and viewing requests
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | `/api/renter/saved` | renter | Saved property list |
+| POST | `/api/renter/saved/:propertyId` | renter | Idempotent |
+| DELETE | `/api/renter/saved/:propertyId` | renter | Idempotent |
+| POST | `/api/viewing-requests` | renter | `{ propertyId, preferredDate, preferredTime, phone, message }` |
+| GET | `/api/viewing-requests` | session | Scoped: renter sees own; landlord sees requests for owned properties |
+| PATCH | `/api/viewing-requests/:id/respond` | owning landlord | `{ action: 'CONFIRM'|'DECLINE' }` |
+| PATCH | `/api/viewing-requests/:id/reschedule` | owning renter | `{ preferredDate, preferredTime }` |
+| PATCH | `/api/viewing-requests/:id/cancel` | owning renter | empty |
+
+Validation: date must be tomorrow or later; phone must be a complete Ghana number; message max 400 characters.
+
+## Inspections and admin moderation
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | `/api/inspections` | inspector/admin | Inspections visible to role |
+| GET | `/api/inspections/:id` | inspector/admin | Detail |
+| POST | `/api/inspections/:id/complete` | inspector | All five checks true and notes non-empty |
+| POST | `/api/inspections/:id/request-changes` | inspector | Requires reason |
+| GET | `/api/admin/overview` | admin | Counts from database only |
+| GET | `/api/admin/duplicates` | admin | Open duplicate flags |
+| POST | `/api/admin/duplicates/:id/resolve` | admin | `{ decision: 'KEEP_BOTH'|'REMOVE_ONE', reason }` |
+| GET | `/api/admin/high-risk` | admin | List of medium/high assessments |
+| POST | `/api/admin/high-risk/:id/resolve` | admin | `{ reason }` |
+| POST | `/api/admin/properties/:id/verify` | admin | Requires completed inspection and no policy block |
+| POST | `/api/admin/properties/:id/reject` | admin | Requires reason |
+
+## Reports, notifications, uploads, escrow simulation
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| POST | `/api/reports` | session | Reporter-owned; issue type and description required |
+| GET | `/api/reports` | session | Renter sees own; admin sees all |
+| GET | `/api/reports/:id` | owner/admin | Detail |
+| PATCH | `/api/reports/:id/status` | admin | `{ status }` |
+| GET | `/api/notifications` | session | Own notifications only |
+| PATCH | `/api/notifications/:id/read` | session | Owner only |
+| POST | `/api/uploads` | session | Multipart `file`, `kind`; PNG/JPG/WebP/PDF/video allowlist, 10 MB |
+| GET | `/api/uploads/:id` | authorized | Streams stored media, never exposes filesystem path |
+| POST | `/api/escrow-simulations` | renter | Requires `Idempotency-Key` header; no real money |
+| GET | `/api/escrow-simulations/:id` | owner/admin | Current simulation state |
+| PATCH | `/api/escrow-simulations/:id/walkthrough` | owning renter | Five physical walkthrough checks |
+| PATCH | `/api/escrow-simulations/:id/handover` | owning renter | Completes labelled demo simulation |
+
+## Health
+
+`GET /api/health` → `{ status: 'ok', database: 'ok'|'unavailable' }`.
+
+## Idempotency
+
+Escrow simulation is the only money-adjacent endpoint and is simulated. The client generates one `Idempotency-Key` per intent and reuses it on retry. The server stores a unique key plus a request hash in one atomic insert. Same key + same payload replays the stored result; same key + different payload returns `422 IDEMPOTENCY_KEY_REUSED`. Concurrent duplicate returns `409 IDEMPOTENCY_IN_PROGRESS`.
+
+## Public-safe fields
+
+Public property responses include listing data, media references, public landlord label, trust assessment, and reviews. They never include `passwordHash`, full ID numbers, upload storage keys, reset tokens, internal notes, audit fields, or another user's contact details.
