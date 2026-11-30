@@ -93,6 +93,8 @@ Validation: date must be tomorrow or later; phone must be a complete Ghana numbe
 | POST | `/api/admin/properties/:id/verify` | admin | Requires completed inspection and no policy block |
 | POST | `/api/admin/properties/:id/reject` | admin | Requires reason |
 
+Inspection completion accepts exactly these five checks: `Premises match the photos`, `Utilities confirmed`, `Landlord ID checked`, `Advance within the 6-month demo policy`, and `No duplicate listing found`. All five must be true and `notes` must be non-empty; otherwise `422 VALIDATION_FAILED` names the failed fields and nothing is stored. Completing an inspection moves the listing to `inspection_complete` through `transitionListing`; an admin verify before that returns `409 INVALID_STATE`. Admin/inspector decisions record an `AuditLog` entry and persist a fresh `TrustAssessment` through the injected boundaries. Viewing, inspection, duplicate, and report mutations return `{ request }`, `{ inspection }`, `{ duplicate }`, and `{ report }` respectively; admin overview returns `{ counts, pendingVerification, openDuplicates, highRisk }`. These workflows are covered by `server/tests/workflows.test.js`.
+
 ## Reports, notifications, uploads, escrow simulation
 
 | Method | Path | Auth | Notes |

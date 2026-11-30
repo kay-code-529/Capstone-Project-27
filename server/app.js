@@ -8,8 +8,13 @@ import { env } from './config/env.js';
 import healthRoutes from './routes/health.js';
 import { createAuthRoutes } from './routes/auth.js';
 import { createPropertyRoutes } from './routes/properties.js';
+import { createViewingRequestRoutes } from './routes/viewingRequests.js';
+import { createInspectionRoutes } from './routes/inspections.js';
+import { createAdminRoutes } from './routes/admin.js';
+import { createReportRoutes } from './routes/reports.js';
 import { createDefaultAuthService } from './services/authService.js';
 import { createDefaultPropertyService } from './services/propertyService.js';
+import { createDefaultWorkflowService } from './services/workflowService.js';
 import { csrfProtect } from './middleware/csrf.js';
 import { ApiError, errorHandler } from './middleware/errors.js';
 
@@ -31,6 +36,8 @@ export function createApp(options = {}) {
     }),
   );
 
+  const workflowService = options.workflowService ?? createDefaultWorkflowService();
+
   const api = express.Router();
   api.use(csrfProtect);
   api.use(healthRoutes);
@@ -44,6 +51,10 @@ export function createApp(options = {}) {
       propertyService: options.propertyService ?? createDefaultPropertyService(),
     }),
   );
+  api.use('/viewing-requests', createViewingRequestRoutes({ workflowService }));
+  api.use('/inspections', createInspectionRoutes({ workflowService }));
+  api.use('/admin', createAdminRoutes({ workflowService }));
+  api.use('/reports', createReportRoutes({ workflowService }));
   app.use('/api', api);
 
   if (existsSync(distIndex)) {

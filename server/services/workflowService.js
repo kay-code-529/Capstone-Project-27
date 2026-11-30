@@ -1,0 +1,1031 @@
+import { randomUUID } from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { transitionListing } from '../../shared/listingStates.js';
+import { ApiError } from '../middleware/errors.js';
+import { createTrustService } from './trustService.js';
+
+// The five checklist labels are the canonical order from the approved design.
+export const INSPECTION_CHECKS = [
+  { key: 'premisesMatchPhotos', label: 'Premises match the photos' },
+  { key: 'utilitiesConfirmed', label: 'Utilities confirmed' },
+  { key: 'landlordIdChecked', label: 'Landlord ID checked' },
+  { key: 'advanceWithinPolicy', label: 'Advance within the 6-month demo policy' },
+  { key: 'noDuplicateListing', label: 'No duplicate listing found' },
+];
+
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+const PHONE_PATTERN = /^0\d{9}$/;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const VIEWING_ACTIONS = new Set(['CONFIRM', 'DECLINE']);
+const RESOLUTIONS = new Set(['KEEP_BOTH', 'REMOVE_ONE']);
+const REPORT_STATUSES = new Set(['awaiting_review', 'in_review', 'resolved', 'dismissed']);
+const RESOLVED_REPORT_STATUSES = new Set(['resolved', 'dismissed']);
+const OPEN_DUPLICATE_STATUSES = new Set(['open', 'under_review']);
+const DEFAULT_PAGE_SIZE = 12;
+const MAX_PAGE_SIZE = 50;
+
+function plain(value) {
+  if (!value) return null;
+  return typeof value.get === 'function' ? value.get({ plain: true }) : { ...value };
+}
+
+function isObject(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function validationError(details) {
+  return new ApiError(422, 'VALIDATION_FAILED', 'Request validation failed.', details);
+}
+
+function notFound(entity) {
+  return new ApiError(404, 'NOT_FOUND', `${entity} not found.`);
+}
+
+function forbidden(message) {
+  return new ApiError(403, 'FORBIDDEN', message);
+}
+
+function conflict(message) {
+  return new ApiError(409, 'INVALID_STATE', message);
+}
+
+function requireActor(id) {
+  if (!id) {
+    throw new ApiError(401, 'UNAUTHENTICATED', 'Authentication required.');
+  }
+  return String(id);
+}
+
+function requireRole(actor, expected) {
+  if (String(actor?.role ?? '').toUpperCase() !== expected) {
+    throw forbidden(`${expected} access is required for this action.`);
+  }
+}
+
+function requireAdmin(actor) {
+  requireRole(actor, 'ADMIN');
+}
+
+function requireText(value, field, details, { min = 2, max = 2000, optional = false } = {}) {
+  if (optional && (value === undefined || value === null || value === '')) return '';
+  if (typeof value !== 'string' || value.trim().length < min || value.trim().length > max) {
+    details.push({
+      field,
+      message: `${field} must be between ${min} and ${max} characters.`,
+    });
+    return '';
+  }
+  return value.trim();
+}
+
+function minimumTomorrow(now) {
+  const date = new Date(now());
+  date.setUTCHours(0, 0, 0, 0);
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10);
+}
+
+function validateViewingSchedule(input, details, now) {
+  const date = input?.preferredDate;
+  if (typeof date !== 'string' || !DATE_PATTERN.test(date)) {
+    details.push({ field: 'preferredDate', message: 'preferredDate must be a YYYY-MM-DD date.' });
+  } else if (date < minimumTomorrow(now)) {
+    details.push({ field: 'preferredDate', message: 'preferredDate must be tomorrow or later.' });
+  }
+
+  const time = input?.preferredTime;
+  if (typeof time !== 'string' || !TIME_PATTERN.test(time)) {
+    details.push({
+      field: 'preferredTime',
+      message: 'preferredTime must use 24-hour HH:MM format.',
+    });
+  }
+}
+
+function validateViewingCreateInput(input, details, now) {
+  requireText(input?.propertyId, 'propertyId', details, { min: 1, max: 120 });
+  validateViewingSchedule(input, details, now);
+  if (typeof input?.phone !== 'string' || !PHONE_PATTERN.test(input.phone.trim())) {
+    details.push({ field: 'phone', message: 'Phone must be a complete Ghana number.' });
+  }
+  if (input?.message !== undefined && input.message !== null) {
+    if (typeof input.message !== 'string' || input.message.length > 400) {
+      details.push({ field: 'message', message: 'message must be at most 400 characters.' });
+    }
+  }
+}
+
+function normalizePagination(query = {}) {
+  const read = (value, field, fallback, max) => {
+    if (value === undefined || value === null || value === '') return fallback;
+    const parsed = Number(value);
+    if (!Number.isInteger(parsed) || parsed < 1 || (max !== undefined && parsed > max)) {
+      throw validationError([
+        {
+          field,
+          message: max
+            ? `${field} must be an integer from 1 to ${max}.`
+            : `${field} must be a positive integer.`,
+        },
+      ]);
+    }
+    return parsed;
+  };
+  const page = read(query.page, 'page', 1);
+  const pageSize = read(query.pageSize, 'pageSize', DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
+  return { page, pageSize };
+}
+
+function paginate(rows, query) {
+  const { page, pageSize } = normalizePagination(query);
+  const totalItems = rows.length;
+  const totalPages = totalItems === 0 ? 0 : Math.ceil(totalItems / pageSize);
+  const offset = (page - 1) * pageSize;
+  return {
+    data: rows.slice(offset, offset + pageSize),
+    pagination: { page, pageSize, totalItems, totalPages },
+  };
+}
+
+function toPublicViewing(value) {
+  const row = plain(value);
+  if (!row) return null;
+  const requestedAt = row.requestedAt ? String(row.requestedAt) : null;
+  const projected = {};
+  for (const field of [
+    'id',
+    'propertyId',
+    'renterId',
+    'phone',
+    'status',
+    'respondedAt',
+    'createdAt',
+    'updatedAt',
+  ]) {
+    if (row[field] !== undefined) projected[field] = row[field];
+  }
+  projected.preferredDate = requestedAt ? requestedAt.slice(0, 10) : null;
+  projected.preferredTime = requestedAt && requestedAt.length >= 16 ? requestedAt.slice(11, 16) : null;
+  projected.requestedAt = requestedAt;
+  projected.message = row.message ?? null;
+  return projected;
+}
+
+function toPublicInspection(value) {
+  const row = plain(value);
+  if (!row) return null;
+  const source = isObject(row.items) ? row.items : {};
+  const items = {};
+  for (const { key, label } of INSPECTION_CHECKS) {
+    items[label] = source[label] === true || source[key] === true;
+  }
+  const projected = {};
+  for (const field of [
+    'id',
+    'propertyId',
+    'inspectorId',
+    'status',
+    'notes',
+    'completedAt',
+    'createdAt',
+    'updatedAt',
+  ]) {
+    if (row[field] !== undefined) projected[field] = row[field];
+  }
+  projected.items = items;
+  return projected;
+}
+
+function toPublicDuplicate(value) {
+  const row = plain(value);
+  if (!row) return null;
+  const projected = {};
+  for (const field of [
+    'id',
+    'propertyId',
+    'matchedPropertyId',
+    'reason',
+    'evidence',
+    'status',
+    'resolverId',
+    'resolvedAt',
+    'createdAt',
+    'updatedAt',
+  ]) {
+    if (row[field] !== undefined) projected[field] = row[field];
+  }
+  return projected;
+}
+
+function toPublicReport(value) {
+  const row = plain(value);
+  if (!row) return null;
+  const projected = {};
+  for (const field of [
+    'id',
+    'reporterId',
+    'propertyId',
+    'caseRef',
+    'issueType',
+    'description',
+    'contactEmail',
+    'evidence',
+    'status',
+    'createdAt',
+    'updatedAt',
+  ]) {
+    if (row[field] !== undefined) projected[field] = row[field];
+  }
+  return projected;
+}
+
+function toPublicProperty(value) {
+  const row = plain(value) ?? {};
+  const projected = {};
+  for (const field of [
+    'id',
+    'reference',
+    'title',
+    'status',
+    'landlordId',
+    'duplicateFlag',
+    'inspectedAt',
+    'verifiedAt',
+    'reportCount',
+  ]) {
+    if (row[field] !== undefined) projected[field] = row[field];
+  }
+  return projected;
+}
+
+function inspectionForTrust(value) {
+  const inspection = toPublicInspection(value);
+  return {
+    ...inspection,
+    items: { utilitiesConfirmed: inspection.items['Utilities confirmed'] === true },
+  };
+}
+
+function requiredReason(reason, field = 'reason') {
+  const value = typeof reason === 'string' ? reason.trim() : '';
+  if (!value) {
+    throw validationError([{ field, message: `${field} is required.` }]);
+  }
+  return value;
+}
+
+function modelRepository(Model, extras = {}) {
+  const repository = {
+    async findById(id, options) {
+      return Model.findByPk(id, options);
+    },
+    async findAll(options) {
+      return Model.findAll(options);
+    },
+    async create(values, options) {
+      return Model.create(values, options);
+    },
+    async update(id, values, options) {
+      const row = await Model.findByPk(id, options);
+      if (!row) return null;
+      await row.update(values, options);
+      return row;
+    },
+    ...extras,
+  };
+  return repository;
+}
+
+/**
+ * Domain workflows for viewing requests, inspections, moderation and reports.
+ * Every repository boundary can be injected: the API tests use in-memory
+ * adapters and never need a live database.
+ */
+export function createWorkflowService({
+  propertyRepository,
+  viewingRepository,
+  inspectionRepository,
+  duplicateRepository,
+  reportRepository,
+  auditRepository,
+  userRepository,
+  trustService: injectedTrustService,
+  trustRepository,
+  transaction = async (work) => work(),
+  now = () => new Date(),
+} = {}) {
+  if (
+    !propertyRepository ||
+    !viewingRepository ||
+    !inspectionRepository ||
+    !duplicateRepository ||
+    !reportRepository ||
+    !auditRepository
+  ) {
+    throw new ApiError(503, 'WORKFLOW_UNAVAILABLE', 'Workflow storage is not configured.');
+  }
+  const trustService = injectedTrustService ?? createTrustService({ trustRepository, now });
+
+  // Routes enforce roles first; when a user repository is available the
+  // service repeats that check so direct service calls cannot bypass RBAC.
+  async function loadActor(actorId, expectedRole) {
+    const id = requireActor(actorId);
+    if (userRepository) {
+      requireRole(plain(await userRepository.findById(id)), expectedRole);
+    }
+    return id;
+  }
+
+  async function getProperty(id) {
+    const row = await propertyRepository.findById(id);
+    if (!row) throw notFound('Property');
+    return plain(row);
+  }
+
+  async function getViewing(id) {
+    const row = await viewingRepository.findById(id);
+    if (!row) throw notFound('Viewing request');
+    return plain(row);
+  }
+
+  async function getInspection(id) {
+    const row = await inspectionRepository.findById(id);
+    if (!row) throw notFound('Inspection');
+    return plain(row);
+  }
+
+  async function getDuplicate(id) {
+    const row = await duplicateRepository.findById(id);
+    if (!row) throw notFound('Duplicate flag');
+    return plain(row);
+  }
+
+  async function getReport(id) {
+    const row = await reportRepository.findById(id);
+    if (!row) throw notFound('Report');
+    return plain(row);
+  }
+
+  async function writeAudit(actorId, action, entityType, entityId, reason, tx) {
+    return auditRepository.record(
+      {
+        actorId: String(actorId),
+        action,
+        entityType,
+        entityId: String(entityId),
+        reason,
+        createdAt: now(),
+        updatedAt: now(),
+      },
+      tx,
+    );
+  }
+
+  async function recordTrust(propertyId, actorId, inspection, tx) {
+    const property = await propertyRepository.findById(propertyId, tx);
+    return trustService.record(property, actorId, inspectionForTrust(inspection));
+  }
+
+  function assertTransition(current, next, role, message) {
+    if (!transitionListing(String(current).toLowerCase(), next, role)) {
+      throw conflict(message);
+    }
+  }
+
+  async function scheduleInspection(property, tx) {
+    if (String(property.status).toLowerCase() === 'inspection_scheduled') {
+      return {};
+    }
+    assertTransition(
+      property.status,
+      'inspection_scheduled',
+      'inspector',
+      'This listing must be scheduled for inspection first.',
+    );
+    return { status: 'inspection_scheduled' };
+  }
+
+  async function listViewingRequests(actor, query = {}) {
+    requireActor(actor?.id);
+    const role = String(actor.role ?? '').toUpperCase();
+    const rows = (await viewingRepository.findAll()).map(plain);
+    let visible = rows;
+
+    if (role === 'RENTER') {
+      visible = rows.filter((row) => String(row.renterId) === String(actor.id));
+    } else if (role === 'LANDLORD') {
+      const properties = (await propertyRepository.findAll()).map(plain);
+      const owned = new Set(
+        properties
+          .filter((property) => String(property.landlordId) === String(actor.id))
+          .map((property) => String(property.id)),
+      );
+      visible = rows.filter((row) => owned.has(String(row.propertyId)));
+    } else if (role !== 'ADMIN') {
+      throw forbidden('This role cannot list viewing requests.');
+    }
+
+    return paginate(visible.map(toPublicViewing), query);
+  }
+
+  async function createViewingRequest(renterId, input = {}) {
+    const actorId = requireActor(renterId);
+    const details = [];
+    validateViewingCreateInput(input, details, now);
+    if (details.length) throw validationError(details);
+    await getProperty(input.propertyId);
+
+    const requestedAt = `${input.preferredDate}T${input.preferredTime}:00.000Z`;
+    const created = await viewingRepository.create({
+      propertyId: input.propertyId,
+      renterId: actorId,
+      requestedAt,
+      phone: input.phone.trim(),
+      message: input.message ? String(input.message).trim() : null,
+      status: 'pending',
+      respondedAt: null,
+    });
+    return toPublicViewing(created);
+  }
+
+  async function respondToRequest(landlordId, id, actionInput) {
+    const actorId = requireActor(landlordId);
+    const action = String(actionInput ?? '').toUpperCase();
+    if (!VIEWING_ACTIONS.has(action)) {
+      throw validationError([{ field: 'action', message: 'action must be CONFIRM or DECLINE.' }]);
+    }
+    const request = await getViewing(id);
+    const property = await getProperty(request.propertyId);
+    if (String(property.landlordId) !== String(actorId)) {
+      throw forbidden('You do not own this viewing request.');
+    }
+    if (!['pending', 'rescheduled'].includes(request.status)) {
+      throw conflict('This viewing request can no longer be answered.');
+    }
+
+    const updated = await viewingRepository.update(id, {
+      status: action === 'CONFIRM' ? 'confirmed' : 'declined',
+      respondedAt: now(),
+    });
+    return toPublicViewing(updated);
+  }
+
+  async function rescheduleRequest(renterId, id, input = {}) {
+    const actorId = requireActor(renterId);
+    const details = [];
+    validateViewingSchedule(input, details, now);
+    if (details.length) throw validationError(details);
+    const request = await getViewing(id);
+    if (String(request.renterId) !== String(actorId)) {
+      throw forbidden('You do not own this viewing request.');
+    }
+    if (['cancelled', 'declined'].includes(request.status)) {
+      throw conflict('This viewing request can no longer be rescheduled.');
+    }
+
+    const updated = await viewingRepository.update(id, {
+      requestedAt: `${input.preferredDate}T${input.preferredTime}:00.000Z`,
+      status: 'rescheduled',
+      respondedAt: null,
+    });
+    return toPublicViewing(updated);
+  }
+
+  async function cancelRequest(renterId, id) {
+    const actorId = requireActor(renterId);
+    const request = await getViewing(id);
+    if (String(request.renterId) !== String(actorId)) {
+      throw forbidden('You do not own this viewing request.');
+    }
+    if (['cancelled', 'declined'].includes(request.status)) {
+      throw conflict('This viewing request is already closed.');
+    }
+    const updated = await viewingRepository.update(id, { status: 'cancelled' });
+    return toPublicViewing(updated);
+  }
+
+  async function listInspections(actor, query = {}) {
+    requireActor(actor?.id);
+    const role = String(actor.role ?? '').toUpperCase();
+    if (!['INSPECTOR', 'ADMIN'].includes(role)) {
+      throw forbidden('Inspector or admin access is required.');
+    }
+    const rows = (await inspectionRepository.findAll()).map(plain);
+    const visible =
+      role === 'INSPECTOR'
+        ? rows.filter((row) => String(row.inspectorId) === String(actor.id))
+        : rows;
+    return paginate(visible.map(toPublicInspection), query);
+  }
+
+  async function getInspectionDetail(actor, id) {
+    requireActor(actor?.id);
+    const role = String(actor.role ?? '').toUpperCase();
+    if (!['INSPECTOR', 'ADMIN'].includes(role)) {
+      throw forbidden('Inspector or admin access is required.');
+    }
+    const inspection = await getInspection(id);
+    if (role === 'INSPECTOR' && String(inspection.inspectorId) !== String(actor.id)) {
+      throw forbidden('You are not assigned to this inspection.');
+    }
+    return toPublicInspection(inspection);
+  }
+
+  async function completeInspection(inspectorId, id, input = {}) {
+    const actorId = await loadActor(inspectorId, 'INSPECTOR');
+    const inspection = await getInspection(id);
+    if (String(inspection.inspectorId) !== String(actorId)) {
+      throw forbidden('You are not assigned to this inspection.');
+    }
+    if (inspection.status === 'completed') {
+      throw conflict('This inspection is already complete.');
+    }
+
+    const details = [];
+    const source = isObject(input.items) ? input.items : {};
+    const items = {};
+    for (const { key, label } of INSPECTION_CHECKS) {
+      const checked = source[label] === true || source[key] === true;
+      items[label] = checked;
+      if (!checked) {
+        details.push({ field: label, message: `${label} must be checked.` });
+      }
+    }
+    const notes = typeof input.notes === 'string' ? input.notes.trim() : '';
+    if (!notes) {
+      details.push({ field: 'notes', message: 'Inspection notes are required.' });
+    }
+    if (details.length) throw validationError(details);
+
+    const property = await getProperty(inspection.propertyId);
+    const scheduleValues = await scheduleInspection(property);
+    assertTransition(
+      'inspection_scheduled',
+      'inspection_complete',
+      'inspector',
+      'Only an inspection in progress can be completed.',
+    );
+
+    const completedAt = now();
+    const result = await transaction(async (tx) => {
+      await propertyRepository.update(
+        property.id,
+        {
+          ...scheduleValues,
+          status: 'inspection_complete',
+          inspectedAt: completedAt,
+          landlordIdChecked: true,
+        },
+        tx,
+      );
+      const updated = await inspectionRepository.update(
+        id,
+        { status: 'completed', items, notes, completedAt },
+        tx,
+      );
+      await writeAudit(
+        actorId,
+        'INSPECTION_COMPLETED',
+        'Inspection',
+        id,
+        `Inspection completed with all five checks: ${notes}`,
+        tx,
+      );
+      await recordTrust(property.id, actorId, updated, tx);
+      return toPublicInspection(updated);
+    });
+    return result;
+  }
+
+  async function requestInspectionChanges(inspectorId, id, input = {}) {
+    const actorId = await loadActor(inspectorId, 'INSPECTOR');
+    const reason = requiredReason(input?.reason);
+    const inspection = await getInspection(id);
+    if (String(inspection.inspectorId) !== String(actorId)) {
+      throw forbidden('You are not assigned to this inspection.');
+    }
+    if (inspection.status === 'completed') {
+      throw conflict('A completed inspection cannot request changes.');
+    }
+    const property = await getProperty(inspection.propertyId);
+    const scheduleValues = await scheduleInspection(property);
+    assertTransition(
+      'inspection_scheduled',
+      'changes_requested',
+      'inspector',
+      'Only an inspection in progress can request changes.',
+    );
+
+    return transaction(async (tx) => {
+      await propertyRepository.update(property.id, { ...scheduleValues, status: 'changes_requested' }, tx);
+      const updated = await inspectionRepository.update(
+        id,
+        { status: 'changes_requested', notes: reason },
+        tx,
+      );
+      await writeAudit(actorId, 'INSPECTION_CHANGES_REQUESTED', 'Inspection', id, reason, tx);
+      await recordTrust(property.id, actorId, updated, tx);
+      return toPublicInspection(updated);
+    });
+  }
+
+  async function verifyProperty(adminId, id, reason) {
+    const actorId = await loadActor(adminId, 'ADMIN');
+    const property = await getProperty(id);
+    const inspection = await inspectionRepository.latest(id);
+    const inspectionRecord = plain(inspection);
+    if (inspectionRecord?.status !== 'completed') {
+      throw conflict('Verification requires a completed inspection.');
+    }
+    const items = toPublicInspection(inspectionRecord).items;
+    if (INSPECTION_CHECKS.some(({ label }) => items[label] !== true)) {
+      throw conflict('Verification is blocked by an incomplete inspection checklist.');
+    }
+    assertTransition(
+      property.status,
+      'verified',
+      'admin',
+      'Only an inspection-complete listing can be verified.',
+    );
+    const auditReason =
+      typeof reason === 'string' && reason.trim()
+        ? reason.trim()
+        : 'Verification approved after completed inspection.';
+
+    return transaction(async (tx) => {
+      const updated = await propertyRepository.update(
+        id,
+        { status: 'verified', verifiedAt: now() },
+        tx,
+      );
+      await writeAudit(actorId, 'PROPERTY_VERIFIED', 'Property', id, auditReason, tx);
+      await recordTrust(id, actorId, inspectionRecord, tx);
+      return toPublicProperty(updated);
+    });
+  }
+
+  async function rejectProperty(adminId, id, reason) {
+    const actorId = await loadActor(adminId, 'ADMIN');
+    const auditReason = requiredReason(reason);
+    const property = await getProperty(id);
+    assertTransition(
+      property.status,
+      'rejected',
+      'admin',
+      'Only an inspection-complete listing can be rejected.',
+    );
+
+    return transaction(async (tx) => {
+      const updated = await propertyRepository.update(id, { status: 'rejected' }, tx);
+      await writeAudit(actorId, 'PROPERTY_REJECTED', 'Property', id, auditReason, tx);
+      const inspection = await inspectionRepository.latest(id);
+      await recordTrust(id, actorId, inspection, tx);
+      return toPublicProperty(updated);
+    });
+  }
+
+  async function resolveDuplicate(adminId, id, decisionInput, reason) {
+    const actorId = await loadActor(adminId, 'ADMIN');
+    const decision = String(decisionInput ?? '').toUpperCase();
+    const details = [];
+    if (!RESOLUTIONS.has(decision)) {
+      details.push({ field: 'decision', message: 'decision must be KEEP_BOTH or REMOVE_ONE.' });
+    }
+    if (typeof reason !== 'string' || !reason.trim()) {
+      details.push({ field: 'reason', message: 'reason is required.' });
+    }
+    if (details.length) throw validationError(details);
+
+    const duplicate = await getDuplicate(id);
+    if (String(duplicate.status).startsWith('resolved')) {
+      throw conflict('This duplicate flag is already resolved.');
+    }
+
+    return transaction(async (tx) => {
+      const status = decision === 'KEEP_BOTH' ? 'resolved_keep_both' : 'resolved_remove_one';
+      const updated = await duplicateRepository.update(
+        id,
+        { status, resolverId: actorId, resolvedAt: now() },
+        tx,
+      );
+      await propertyRepository.update(
+        duplicate.propertyId,
+        { duplicateFlag: false },
+        tx,
+      );
+      await writeAudit(actorId, 'DUPLICATE_RESOLVED', 'DuplicateFlag', id, reason.trim(), tx);
+      const inspection = await inspectionRepository.latest(duplicate.propertyId);
+      await recordTrust(duplicate.propertyId, actorId, inspection, tx);
+      return toPublicDuplicate(updated);
+    });
+  }
+
+  async function listDuplicates() {
+    const rows = (await duplicateRepository.findAll()).map(plain);
+    return {
+      data: rows
+        .filter((row) => OPEN_DUPLICATE_STATUSES.has(row.status))
+        .map(toPublicDuplicate),
+    };
+  }
+
+  async function highRiskEntries() {
+    const properties = (await propertyRepository.findAll()).map(plain);
+    const entries = await Promise.all(
+      properties.map(async (property) => ({
+        property,
+        assessment: plain(await trustService.latest(property.id)),
+      })),
+    );
+    return entries.filter((entry) => ['Medium', 'High'].includes(entry.assessment?.band));
+  }
+
+  async function listHighRisk() {
+    return {
+      data: (await highRiskEntries()).map(({ property, assessment }) => ({
+        property: toPublicProperty(property),
+        trust: trustService.toPublicReport(assessment),
+      })),
+    };
+  }
+
+  async function resolveHighRisk(adminId, propertyId, reason) {
+    const actorId = await loadActor(adminId, 'ADMIN');
+    const auditReason = requiredReason(reason);
+    const property = await getProperty(propertyId);
+    const reports = (await reportRepository.listByProperty(propertyId)).map(plain);
+
+    return transaction(async (tx) => {
+      for (const report of reports) {
+        if (!RESOLVED_REPORT_STATUSES.has(report.status)) {
+          await reportRepository.update(report.id, { status: 'resolved' }, tx);
+        }
+      }
+      await writeAudit(actorId, 'HIGH_RISK_RESOLVED', 'Property', propertyId, auditReason, tx);
+      const inspection = await inspectionRepository.latest(propertyId);
+      await recordTrust(propertyId, actorId, inspection, tx);
+      return toPublicProperty(property);
+    });
+  }
+
+  async function getOverview(actor) {
+    requireActor(actor?.id);
+    requireAdmin(actor);
+    const [properties, duplicates, reports, viewings] = await Promise.all([
+      propertyRepository.findAll(),
+      duplicateRepository.findAll(),
+      reportRepository.findAll(),
+      viewingRepository.findAll(),
+    ]);
+    const riskEntries = await highRiskEntries();
+    const propertyRows = properties.map(plain);
+
+    return {
+      counts: {
+        properties: propertyRows.length,
+        pendingVerification: propertyRows.filter((row) => row.status === 'inspection_complete').length,
+        openDuplicates: duplicates
+          .map(plain)
+          .filter((row) => OPEN_DUPLICATE_STATUSES.has(row.status)).length,
+        highRisk: riskEntries.length,
+        openReports: reports
+          .map(plain)
+          .filter((row) => !RESOLVED_REPORT_STATUSES.has(row.status)).length,
+        viewingRequests: viewings.length,
+      },
+      pendingVerification: propertyRows
+        .filter((row) => row.status === 'inspection_complete')
+        .map(toPublicProperty),
+      openDuplicates: duplicates
+        .map(plain)
+        .filter((row) => OPEN_DUPLICATE_STATUSES.has(row.status))
+        .map(toPublicDuplicate),
+      highRisk: riskEntries.map(({ property, assessment }) => ({
+        property: toPublicProperty(property),
+        trust: trustService.toPublicReport(assessment),
+      })),
+    };
+  }
+
+  async function submitReport(reporterId, input = {}) {
+    const actorId = requireActor(reporterId);
+    const details = [];
+    const issueType = requireText(input.issueType, 'issueType', details, { min: 2, max: 120 });
+    const description = requireText(input.description, 'description', details, { min: 2, max: 2000 });
+    const contactEmail = requireText(input.contactEmail, 'contactEmail', details, {
+      min: 3,
+      max: 160,
+      optional: true,
+    });
+    if (contactEmail && !EMAIL_PATTERN.test(contactEmail)) {
+      details.push({ field: 'contactEmail', message: 'contactEmail must be a valid address.' });
+    }
+    if (
+      input.propertyId !== undefined &&
+      input.propertyId !== null &&
+      input.propertyId !== '' &&
+      (typeof input.propertyId !== 'string' || !input.propertyId.trim())
+    ) {
+      details.push({ field: 'propertyId', message: 'propertyId must be a non-empty string.' });
+    }
+    if (details.length) throw validationError(details);
+    if (input.propertyId) await getProperty(input.propertyId);
+
+    const caseRef = `RS-${Date.now().toString(36).toUpperCase()}-${randomUUID().slice(0, 8).toUpperCase()}`;
+    return transaction(async (tx) => {
+      const created = await reportRepository.create(
+        {
+          reporterId: actorId,
+          propertyId: input.propertyId ?? null,
+          caseRef,
+          issueType,
+          description,
+          contactEmail: contactEmail || null,
+          evidence: Array.isArray(input.evidence) ? input.evidence : [],
+          status: 'awaiting_review',
+        },
+        tx,
+      );
+      if (input.propertyId) {
+        const property = await getProperty(input.propertyId);
+        await propertyRepository.update(
+          input.propertyId,
+          { reportCount: Number(property.reportCount ?? 0) + 1 },
+          tx,
+        );
+        const inspection = await inspectionRepository.latest(input.propertyId);
+        await recordTrust(input.propertyId, actorId, inspection, tx);
+      }
+      return toPublicReport(created);
+    });
+  }
+
+  async function updateReportStatus(adminId, id, statusInput) {
+    const actorId = await loadActor(adminId, 'ADMIN');
+    const status = String(statusInput ?? '').toLowerCase();
+    if (!REPORT_STATUSES.has(status)) {
+      throw validationError([
+        { field: 'status', message: 'status is not a supported report status.' },
+      ]);
+    }
+    const report = await getReport(id);
+    if (report.status === status) return toPublicReport(report);
+
+    return transaction(async (tx) => {
+      const updated = await reportRepository.update(id, { status }, tx);
+      if (report.propertyId) {
+        const property = await getProperty(report.propertyId);
+        const wasResolved = RESOLVED_REPORT_STATUSES.has(report.status);
+        const isResolved = RESOLVED_REPORT_STATUSES.has(status);
+        const delta = wasResolved === isResolved ? 0 : isResolved ? -1 : 1;
+        if (delta !== 0) {
+          await propertyRepository.update(
+            report.propertyId,
+            { reportCount: Math.max(0, Number(property.reportCount ?? 0) + delta) },
+            tx,
+          );
+        }
+        const inspection = await inspectionRepository.latest(report.propertyId);
+        await recordTrust(report.propertyId, actorId, inspection, tx);
+      }
+      await writeAudit(
+        actorId,
+        'REPORT_STATUS_UPDATED',
+        'Report',
+        id,
+        `Report status changed from ${report.status} to ${status}.`,
+        tx,
+      );
+      return toPublicReport(updated);
+    });
+  }
+
+  async function listReports(actor, query = {}) {
+    requireActor(actor?.id);
+    const role = String(actor.role ?? '').toUpperCase();
+    const rows = (await reportRepository.findAll()).map(plain);
+    const visible = role === 'ADMIN' ? rows : rows.filter((row) => String(row.reporterId) === String(actor.id));
+    return paginate(visible.map(toPublicReport), query);
+  }
+
+  async function getReportDetail(actor, id) {
+    requireActor(actor?.id);
+    const report = await getReport(id);
+    const role = String(actor.role ?? '').toUpperCase();
+    if (role !== 'ADMIN' && String(report.reporterId) !== String(actor.id)) {
+      throw forbidden('You do not own this report.');
+    }
+    return toPublicReport(report);
+  }
+
+  return {
+    listViewingRequests,
+    createViewingRequest,
+    respondToRequest,
+    rescheduleRequest,
+    cancelRequest,
+    listInspections,
+    getInspection: getInspectionDetail,
+    completeInspection,
+    requestInspectionChanges,
+    getOverview,
+    listDuplicates,
+    resolveDuplicate,
+    listHighRisk,
+    resolveHighRisk,
+    verifyProperty,
+    rejectProperty,
+    submitReport,
+    listReports,
+    getReport: getReportDetail,
+    updateReportStatus,
+  };
+}
+
+/** Default Sequelize-backed adapters. No connection is opened during creation. */
+export function createDefaultWorkflowService() {
+  let cached;
+
+  async function resolve() {
+    if (!cached) {
+      const { default: models } = await import('../models/index.js');
+      const { getSequelize } = await import('../config/database.js');
+      const sequelize = getSequelize();
+      const transactionScope = new AsyncLocalStorage();
+
+      const transaction = (work) =>
+        sequelize
+          ? sequelize.transaction((tx) => transactionScope.run(tx, () => work(tx)))
+          : work();
+
+      const trustRepository = {
+        async latest(propertyId, options) {
+          return models.TrustAssessment.findOne({
+            where: { propertyId },
+            order: [['assessedAt', 'DESC']],
+            ...options,
+          });
+        },
+        async record(values) {
+          return models.TrustAssessment.create(values, {
+            transaction: transactionScope.getStore(),
+          });
+        },
+      };
+
+      cached = createWorkflowService({
+        propertyRepository: modelRepository(models.Property),
+        viewingRepository: modelRepository(models.ViewingRequest),
+        inspectionRepository: modelRepository(models.Inspection, {
+          async latest(propertyId, options) {
+            return models.Inspection.findOne({
+              where: { propertyId },
+              order: [['completedAt', 'DESC']],
+              ...options,
+            });
+          },
+        }),
+        duplicateRepository: modelRepository(models.DuplicateFlag),
+        reportRepository: modelRepository(models.Report, {
+          async listByProperty(propertyId, options) {
+            return models.Report.findAll({ where: { propertyId }, ...options });
+          },
+        }),
+        auditRepository: modelRepository(models.AuditLog, {
+          async record(values, options) {
+            return models.AuditLog.create(values, options);
+          },
+        }),
+        userRepository: modelRepository(models.User),
+        trustService: createTrustService({ trustRepository }),
+        transaction,
+      });
+    }
+    return cached;
+  }
+
+  return {
+    listViewingRequests: (...args) => resolve().then((service) => service.listViewingRequests(...args)),
+    createViewingRequest: (...args) => resolve().then((service) => service.createViewingRequest(...args)),
+    respondToRequest: (...args) => resolve().then((service) => service.respondToRequest(...args)),
+    rescheduleRequest: (...args) => resolve().then((service) => service.rescheduleRequest(...args)),
+    cancelRequest: (...args) => resolve().then((service) => service.cancelRequest(...args)),
+    listInspections: (...args) => resolve().then((service) => service.listInspections(...args)),
+    getInspection: (...args) => resolve().then((service) => service.getInspection(...args)),
+    completeInspection: (...args) => resolve().then((service) => service.completeInspection(...args)),
+    requestInspectionChanges: (...args) =>
+      resolve().then((service) => service.requestInspectionChanges(...args)),
+    getOverview: (...args) => resolve().then((service) => service.getOverview(...args)),
+    listDuplicates: (...args) => resolve().then((service) => service.listDuplicates(...args)),
+    resolveDuplicate: (...args) => resolve().then((service) => service.resolveDuplicate(...args)),
+    listHighRisk: (...args) => resolve().then((service) => service.listHighRisk(...args)),
+    resolveHighRisk: (...args) => resolve().then((service) => service.resolveHighRisk(...args)),
+    verifyProperty: (...args) => resolve().then((service) => service.verifyProperty(...args)),
+    rejectProperty: (...args) => resolve().then((service) => service.rejectProperty(...args)),
+    submitReport: (...args) => resolve().then((service) => service.submitReport(...args)),
+    listReports: (...args) => resolve().then((service) => service.listReports(...args)),
+    getReport: (...args) => resolve().then((service) => service.getReport(...args)),
+    updateReportStatus: (...args) => resolve().then((service) => service.updateReportStatus(...args)),
+  };
+}
