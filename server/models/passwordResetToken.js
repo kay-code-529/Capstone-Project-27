@@ -1,5 +1,7 @@
+import { protectSerializedSecrets } from './serialization.js';
+
 export default function definePasswordResetToken(sequelize, DataTypes) {
-  return sequelize.define(
+  const PasswordResetToken = sequelize.define(
     'PasswordResetToken',
     {
       id: {
@@ -32,6 +34,17 @@ export default function definePasswordResetToken(sequelize, DataTypes) {
     {
       tableName: 'passwordResetTokens',
       timestamps: true,
+      defaultScope: {
+        attributes: { exclude: ['tokenHash'] },
+      },
+      scopes: {
+        withSecrets: {
+          attributes: { exclude: [] },
+          includeSecrets: true,
+        },
+      },
     },
   );
+
+  return protectSerializedSecrets(PasswordResetToken, ['tokenHash']);
 }

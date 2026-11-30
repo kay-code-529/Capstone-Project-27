@@ -27,15 +27,55 @@ const TABLES = [
   'auditLogs',
 ];
 
-function assertDisposableTestUrl(url) {
-  const parsed = new URL(url);
-  const databaseName = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
-  const marker = `${databaseName} ${parsed.hostname}`.toLowerCase();
-  if (!marker.includes('test')) {
-    throw new Error('TEST_DATABASE_URL must name a clearly disposable test database (host or database must include "test").');
+export function assertDisposableTestDatabaseUrl(databaseUrl) {
+  let parsed;
+  try {
+    parsed = new URL(databaseUrl);
+  } catch {
+    throw new Error('TEST_DATABASE_URL must be a valid PostgreSQL connection URL.');
   }
+
+  if (parsed.protocol !== 'postgres:' && parsed.protocol !== 'postgresql:') {
+    throw new Error('TEST_DATABASE_URL must use the postgres or postgresql protocol.');
+  }
+
+  const databaseName = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
+  // Host names are deliberately ignored: only a delimiter-bounded database
+  // name marker is sufficient proof that the target is disposable.
+  if (!/(^|[-_])test($|[-_]|\d)/i.test(databaseName)) {
+    throw new Error('TEST_DATABASE_URL database name must include a delimiter-bounded "test" marker.');
+  }
+
   return parsed;
 }
+
+describe('assertDisposableTestDatabaseUrl', () => {
+  it('accepts clearly disposable database names', () => {
+    const urls = [
+      'postgres://user:pass@localhost:5432/rentsafe_test',
+      'postgresql://user:pass@localhost:5432/test',
+      'postgres://user:pass@localhost:5432/rentsafe-test-1',
+    ];
+
+    for (const url of urls) {
+      expect(() => assertDisposableTestDatabaseUrl(url)).not.toThrow();
+    }
+  });
+
+  it('rejects substring matches, host-only markers and non-Postgres URLs', () => {
+    const urls = [
+      'postgres://user:pass@db.internal/latest',
+      'postgres://user:pass@TestHost.internal/prod',
+      'https://user:pass@db.internal/rentsafe_test',
+      'postgres://user:pass@db.internal/',
+      'not-a-url',
+    ];
+
+    for (const url of urls) {
+      expect(() => assertDisposableTestDatabaseUrl(url)).toThrow();
+    }
+  });
+});
 
 describeWithDatabase('schema migration and demo seeder', () => {
   let sequelize;
@@ -45,7 +85,7 @@ describeWithDatabase('schema migration and demo seeder', () => {
   });
 
   it('creates tables, enforces constraints, seeds sample counts, and rolls back', async () => {
-    assertDisposableTestUrl(TEST_DATABASE_URL);
+    assertDisposableTestDatabaseUrl(TEST_DATABASE_URL);
     sequelize = new Sequelize(TEST_DATABASE_URL, { logging: false });
     await sequelize.authenticate();
     const queryInterface = sequelize.getQueryInterface();

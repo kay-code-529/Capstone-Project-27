@@ -1,5 +1,7 @@
+import { protectSerializedSecrets } from './serialization.js';
+
 export default function defineUser(sequelize, DataTypes) {
-  return sequelize.define(
+  const User = sequelize.define(
     'User',
     {
       id: {
@@ -39,6 +41,17 @@ export default function defineUser(sequelize, DataTypes) {
     {
       tableName: 'users',
       timestamps: true,
+      defaultScope: {
+        attributes: { exclude: ['passwordHash'] },
+      },
+      scopes: {
+        withSecrets: {
+          attributes: { exclude: [] },
+          includeSecrets: true,
+        },
+      },
     },
   );
+
+  return protectSerializedSecrets(User, ['passwordHash']);
 }

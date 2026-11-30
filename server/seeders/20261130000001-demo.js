@@ -3,9 +3,10 @@ import { createInitialState, DEMO_CREDENTIALS } from '../../src/data/seed.js';
 import { ADVANCE_LIMIT_MONTHS } from '../../shared/policy.js';
 import { calculateTrust } from '../../shared/trust.js';
 
-const SEEDED_AT = new Date('2026-11-30T00:00:00.000Z');
+export const SEEDED_AT = new Date('2026-11-30T00:00:00.000Z');
 
-// Stable, clearly demo-scoped UUIDs so seeder down can remove only its own rows.
+// Stable, clearly demo-scoped UUIDs keep sample references reproducible.
+// Rollback relies on the SEEDED_AT timestamp marker, not recomputed UUIDs.
 function demoUuid(kind, key) {
   const hex = createHash('sha256').update(`rentsafe-demo:${kind}:${key}`).digest('hex');
   const body = hex.slice(0, 32);
@@ -304,18 +305,14 @@ export async function up(queryInterface) {
 
   for (const table of INSERT_ORDER) {
     if (rows[table].length > 0) {
+      // stamp() applies the stable SEEDED_AT marker to createdAt and updatedAt.
       await queryInterface.bulkInsert(table, rows[table]);
     }
   }
 }
 
 export async function down(queryInterface) {
-  const rows = buildDemoRows();
-
   for (const table of DELETE_ORDER) {
-    if (rows[table].length === 0) continue;
-    const key = table === 'savedProperties' ? 'userId' : 'id';
-    const ids = rows[table].map((row) => row[key]);
-    await queryInterface.bulkDelete(table, { [key]: ids });
+    await queryInterface.bulkDelete(table, { createdAt: SEEDED_AT });
   }
 }
