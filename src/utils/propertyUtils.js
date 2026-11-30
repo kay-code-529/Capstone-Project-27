@@ -1,32 +1,10 @@
-const ADVANCE_LIMIT = 6;
+import { calculateTrust } from '../../shared/trust.js';
 
+// Backwards-compatible frontend alias. The shared module owns the formula and
+// stores bands as Low/Medium/High; the existing UI expects lowercase labels.
 export function calculateTrustScore(property) {
-  let score = 100;
-  const factors = [];
-
-  const add = (label, deduction, detail) => {
-    if (deduction <= 0) return;
-    score -= deduction;
-    factors.push({ label, deduction, detail });
-  };
-
-  add(
-    'Advance policy',
-    property.advanceMonths > ADVANCE_LIMIT ? 30 : 0,
-    property.advanceMonths > ADVANCE_LIMIT
-      ? `${property.advanceMonths} months requested, above the ${ADVANCE_LIMIT}-month demonstration policy`
-      : `${property.advanceMonths} months requested, within the ${ADVANCE_LIMIT}-month demonstration policy`,
-  );
-  add('Duplicate listing', property.duplicateFlag ? 20 : 0, property.duplicateFlag ? 'A conflicting listing is flagged for review' : 'No duplicate listing found');
-  add('Inspection record', property.inspectedAt ? 0 : 20, property.inspectedAt ? 'Physical inspection completed' : 'No completed physical inspection record');
-  add('Landlord identity', property.landlord?.idChecked ? 0 : 15, property.landlord?.idChecked ? 'Landlord identity checked in person' : 'Landlord identity not yet checked');
-  add('Utilities', property.inspection?.items?.utilitiesConfirmed ? 0 : 10, property.inspection?.items?.utilitiesConfirmed ? 'Water and electricity confirmed on site' : 'Utilities not yet confirmed');
-  add('Price benchmark', property.priceOutlier ? 5 : 0, property.priceOutlier ? 'Rent is outside the area benchmark' : 'Rent in line with area benchmark');
-  add('Renter reports', property.reportCount > 0 ? 10 : 0, property.reportCount > 0 ? `${property.reportCount} unresolved renter report(s)` : 'No unresolved renter reports');
-
-  score = Math.max(0, Math.min(100, score));
-  const riskBand = score >= 85 ? 'low' : score >= 60 ? 'medium' : 'high';
-  return { score, riskBand, factors };
+  const { score, band, factors } = calculateTrust(property);
+  return { score, riskBand: band.toLowerCase(), factors };
 }
 
 export function filterProperties(properties, filters = {}) {
