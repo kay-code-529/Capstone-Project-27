@@ -246,8 +246,7 @@ function createFakeTokenModel() {
   };
 }
 
-function setup() {
-  const rows = seedRows();
+function setup(rows = seedRows()) {
   const propertyRepository = createFakePropertyRepository(rows);
   const trustRepository = createFakeTrustRepository();
   const trustService = createTrustService({ trustRepository, now: () => FIXED_NOW });
@@ -358,6 +357,52 @@ describe('property discovery API', () => {
     expect(query.body.data.map((item) => item.id)).toEqual(['prop-2']);
     expect(inspected.body.data.map((item) => item.id)).toEqual(['prop-1', 'prop-4']);
     expect(lowRisk.body.data.map((item) => item.id)).toEqual(['prop-1', 'prop-4']);
+  });
+
+  it('sorts newest chronologically when Sequelize rows carry Date objects', async () => {
+    const weekdayDates = [
+      '2026-12-10T00:00:00.000Z', // Thursday
+      '2026-12-09T00:00:00.000Z', // Wednesday
+      '2026-12-08T00:00:00.000Z', // Tuesday
+      '2026-12-07T00:00:00.000Z', // Monday
+    ];
+    const rows = seedRows().map((row, index) => ({
+      ...row,
+      createdAt: new Date(weekdayDates[index]),
+    }));
+    expect(rows[0].createdAt).toBeInstanceOf(Date);
+    const { app } = setup(rows);
+
+    const response = await request(app).get('/api/properties?sort=newest');
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.map((item) => item.id)).toEqual([
+      'prop-1',
+      'prop-2',
+      'prop-3',
+      'prop-4',
+    ]);
+  });
+
+  it('sorts ISO-string createdAt values chronologically for newest', async () => {
+    const isoDates = [
+      '2026-12-08T00:00:00.000Z',
+      '2026-12-10T00:00:00.000Z',
+      '2026-12-07T00:00:00.000Z',
+      '2026-12-09T00:00:00.000Z',
+    ];
+    const rows = seedRows().map((row, index) => ({ ...row, createdAt: isoDates[index] }));
+    const { app } = setup(rows);
+
+    const response = await request(app).get('/api/properties?sort=newest');
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.map((item) => item.id)).toEqual([
+      'prop-2',
+      'prop-4',
+      'prop-1',
+      'prop-3',
+    ]);
   });
 
   it('returns a well-formed empty page instead of an error', async () => {

@@ -176,6 +176,21 @@ function filterEntries(entries, filters) {
   });
 }
 
+function timestamp(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const time = value instanceof Date ? value.getTime() : new Date(value).getTime();
+  return Number.isFinite(time) ? time : null;
+}
+
+function compareNewest(leftValue, rightValue) {
+  const left = timestamp(leftValue);
+  const right = timestamp(rightValue);
+  if (left === null && right === null) return 0;
+  if (left === null) return 1;
+  if (right === null) return -1;
+  return right - left;
+}
+
 function sortEntries(entries, sort) {
   const indexed = entries.map((entry, index) => ({ ...entry, index }));
   return indexed.sort((left, right) => {
@@ -183,9 +198,7 @@ function sortEntries(entries, sort) {
     if (sort === 'price_asc') result = Number(left.row.monthlyRent) - Number(right.row.monthlyRent);
     if (sort === 'price_desc') result = Number(right.row.monthlyRent) - Number(left.row.monthlyRent);
     if (sort === 'trust_desc') result = right.report.score - left.report.score;
-    if (sort === 'newest') {
-      result = String(right.row.createdAt ?? '').localeCompare(String(left.row.createdAt ?? ''));
-    }
+    if (sort === 'newest') result = compareNewest(left.row.createdAt, right.row.createdAt);
     return result || left.index - right.index;
   });
 }

@@ -90,22 +90,3 @@ export function createTrustService({ trustRepository, TrustAssessment, now = () 
 
   return { assess, report, record, latest, toPublicReport };
 }
-
-export function createDefaultTrustService() {
-  let cached;
-
-  async function resolve() {
-    if (!cached) {
-      const { default: models } = await import('../models/index.js');
-      cached = createTrustService({ TrustAssessment: models?.TrustAssessment });
-    }
-    return cached;
-  }
-
-  return {
-    assess: (...args) => resolve().then((service) => service.assess(...args)),
-    report: (...args) => resolve().then((service) => service.report(...args)),
-    record: (...args) => resolve().then((service) => service.record(...args)),
-    latest: (...args) => resolve().then((service) => service.latest(...args)),
-  };
-}
