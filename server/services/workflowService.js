@@ -359,6 +359,18 @@ export function createWorkflowService({
     return plain(row);
   }
 
+  // Reads that drive a report-count write must happen inside the transaction
+  // with a row lock, otherwise two concurrent writers can both use the same
+  // stale snapshot. Sequelize exposes the lock level on the transaction.
+  async function getPropertyForUpdate(id, tx) {
+    const options = tx
+      ? { transaction: tx, lock: tx.LOCK?.UPDATE ?? 'UPDATE' }
+      : {};
+    const row = await propertyRepository.findById(id, tx, options);
+    if (!row) throw notFound('Property');
+    return plain(row);
+  }
+
   async function getViewing(id) {
     const row = await viewingRepository.findById(id);
     if (!row) throw notFound('Viewing request');
@@ -771,26 +783,24 @@ export function createWorkflowService({
   async function resolveHighRisk(adminId, propertyId, reason) {
     const actorId = await loadActor(adminId, 'ADMIN');
     const auditReason = requiredReason(reason);
-    const property = await getProperty(propertyId);
+    await getProperty(propertyId);
 
     return transaction(async (tx) => {
+      const property = await getPropertyForUpdate(propertyId, tx);
       const reports = (await reportRepository.listByProperty(propertyId, tx)).map(plain);
-      let resolvedCount = 0;
       for (const report of reports) {
         if (!RESOLVED_REPORT_STATUSES.has(report.status)) {
           await reportRepository.update(report.id, { status: 'resolved' }, tx);
-          resolvedCount += 1;
         }
       }
-      let currentProperty = property;
-      if (resolvedCount > 0) {
-        const updatedProperty = await propertyRepository.update(
-          propertyId,
-          { reportCount: Math.max(0, Number(property.reportCount ?? 0) - resolvedCount) },
-          tx,
-        );
-        if (updatedProperty) currentProperty = plain(updatedProperty);
-      }
+      // Every report in the transaction-scoped list is resolved now, so zero
+      // is authoritative even when the stored count was already stale.
+      const updatedProperty = await propertyRepository.update(
+        propertyId,
+        { reportCount: 0 },
+        tx,
+      );
+      const currentProperty = updatedProperty ? plain(updatedProperty) : property;
       await writeAudit(actorId, 'HIGH_RISK_RESOLVED', 'Property', propertyId, auditReason, tx);
       const inspection = await inspectionRepository.latest(propertyId, tx);
       await recordTrust(propertyId, actorId, inspection, tx);
@@ -877,7 +887,7 @@ export function createWorkflowService({
         tx,
       );
       if (input.propertyId) {
-        const property = await getProperty(input.propertyId);
+        const property = await getPropertyForUpdate(input.propertyId, tx);
         await propertyRepository.update(
           input.propertyId,
           { reportCount: Number(property.reportCount ?? 0) + 1 },
@@ -904,7 +914,7 @@ export function createWorkflowService({
     return transaction(async (tx) => {
       const updated = await reportRepository.update(id, { status }, tx);
       if (report.propertyId) {
-        const property = await getProperty(report.propertyId);
+        const property = await getPropertyForUpdate(report.propertyId, tx);
         const wasResolved = RESOLVED_REPORT_STATUSES.has(report.status);
         const isResolved = RESOLVED_REPORT_STATUSES.has(status);
         const delta = wasResolved === isResolved ? 0 : isResolved ? -1 : 1;

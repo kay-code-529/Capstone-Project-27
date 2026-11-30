@@ -344,7 +344,10 @@ function setup(state = seedState()) {
     },
   };
   const trustService = createTrustService({ trustRepository });
-  const transactionToken = { id: `tx-${state.properties.length}-${state.viewings.length}` };
+  const transactionToken = {
+    id: `tx-${state.properties.length}-${state.viewings.length}`,
+    LOCK: { UPDATE: 'UPDATE' },
+  };
   const transaction = vi.fn(async (work) => work(transactionToken));
   const { User, PasswordResetToken } = createFakeModels();
   const userRepository = { async findById(id) { return User.findByPk(id); } };
@@ -1024,6 +1027,108 @@ describe('trust recomputation on high-risk resolution', () => {
     const latest = state.trustRecords.filter((row) => row.propertyId === 'prop-1').at(-1);
     expect(latest).toMatchObject({ score: 85, band: 'Low' });
     expect(latest.factors.map((factor) => factor.label)).not.toContain('Renter reports');
+    expect(transaction).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('report count repair and locked reads', () => {
+  it('clears a stale reportCount when no open reports remain', async () => {
+    const state = seedState();
+    const property = state.properties.find((row) => row.id === 'prop-1');
+    property.reportCount = 2;
+    property.inspectedAt = '2026-11-07T00:00:00.000Z';
+    const inspection = state.inspections.find((row) => row.propertyId === 'prop-1');
+    inspection.items = allChecksTrue();
+    state.reports = state.reports
+      .filter((row) => row.propertyId === 'prop-1')
+      .map((row) => ({ ...row, status: 'resolved' }));
+    state.trustRecords = [
+      {
+        id: 'trust-stale',
+        propertyId: 'prop-1',
+        score: 75,
+        band: 'Medium',
+        factors: [{ label: 'Renter reports', deduction: 10, detail: '2 unresolved renter report(s)' }],
+        assessedAt: '2026-11-28T00:00:00.000Z',
+      },
+    ];
+    const { workflowService, transaction } = setup(state);
+
+    const result = await workflowService.resolveHighRisk(
+      IDS.admin,
+      'prop-1',
+      'Cleared the stale report count.',
+    );
+
+    expect(result.reportCount).toBe(0);
+    expect(property.reportCount).toBe(0);
+    expect(state.reports.every((row) => row.status === 'resolved')).toBe(true);
+    const latest = state.trustRecords.filter((row) => row.propertyId === 'prop-1').at(-1);
+    expect(latest).toMatchObject({ score: 85, band: 'Low' });
+    expect(latest.factors.map((factor) => factor.label)).not.toContain('Renter reports');
+    expect(transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('derives an incremented count from a locked in-transaction property read', async () => {
+    const state = seedState();
+    const property = state.properties.find((row) => row.id === 'prop-1');
+    property.reportCount = 0;
+    const { workflowService, repositories, transaction, transactionToken } = setup(state);
+    const reads = [];
+    let concurrentApplied = false;
+    repositories.property.findById = async (id, tx, options) => {
+      reads.push({ id, tx, options });
+      if (options?.lock && !concurrentApplied) {
+        concurrentApplied = true;
+        property.reportCount = 1;
+      }
+      return { ...state.properties.find((row) => row.id === id) };
+    };
+
+    await workflowService.submitReport(IDS.renter, {
+      propertyId: 'prop-1',
+      issueType: 'Misleading listing',
+      description: 'Photos differ from the premises.',
+      contactEmail: 'renter@example.com',
+    });
+
+    const locked = reads.filter((call) => call.options?.lock);
+    expect(locked).toHaveLength(1);
+    expect(locked[0].tx).toBe(transactionToken);
+    expect(locked[0].options).toEqual({
+      transaction: transactionToken,
+      lock: transactionToken.LOCK.UPDATE,
+    });
+    expect(property.reportCount).toBe(2);
+    expect(transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('derives a decremented count from a locked in-transaction property read', async () => {
+    const state = seedState();
+    const property = state.properties.find((row) => row.id === 'prop-1');
+    property.reportCount = 1;
+    const { workflowService, repositories, transaction, transactionToken } = setup(state);
+    const reads = [];
+    let concurrentApplied = false;
+    repositories.property.findById = async (id, tx, options) => {
+      reads.push({ id, tx, options });
+      if (options?.lock && !concurrentApplied) {
+        concurrentApplied = true;
+        property.reportCount = 2;
+      }
+      return { ...state.properties.find((row) => row.id === id) };
+    };
+
+    await workflowService.updateReportStatus(IDS.admin, 'rep-1', 'resolved');
+
+    const locked = reads.filter((call) => call.options?.lock);
+    expect(locked).toHaveLength(1);
+    expect(locked[0].tx).toBe(transactionToken);
+    expect(locked[0].options).toEqual({
+      transaction: transactionToken,
+      lock: transactionToken.LOCK.UPDATE,
+    });
+    expect(property.reportCount).toBe(1);
     expect(transaction).toHaveBeenCalledTimes(1);
   });
 });
