@@ -7,7 +7,9 @@ import { createSessionMiddleware } from './config/session.js';
 import { env } from './config/env.js';
 import healthRoutes from './routes/health.js';
 import { createAuthRoutes } from './routes/auth.js';
+import { createPropertyRoutes } from './routes/properties.js';
 import { createDefaultAuthService } from './services/authService.js';
+import { createDefaultPropertyService } from './services/propertyService.js';
 import { csrfProtect } from './middleware/csrf.js';
 import { ApiError, errorHandler } from './middleware/errors.js';
 
@@ -35,6 +37,12 @@ export function createApp(options = {}) {
   api.use(
     '/auth',
     createAuthRoutes({ authService: options.authService ?? createDefaultAuthService() }),
+  );
+  api.use(
+    '/properties',
+    createPropertyRoutes({
+      propertyService: options.propertyService ?? createDefaultPropertyService(),
+    }),
   );
   app.use('/api', api);
 

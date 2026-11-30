@@ -56,6 +56,12 @@ Auth error codes: `UNAUTHENTICATED` (401), `INVALID_CREDENTIALS` (401), `FORBIDD
 | POST | `/api/properties` | landlord | Creates `DRAFT` or `SUBMITTED`; cannot set `VERIFIED` |
 | PATCH | `/api/properties/:id` | owner/admin | Partial update; status validated by `transitionListing` |
 
+Property list defaults to `page=1` and `pageSize=12` (`pageSize` maximum 50). Accepted `sort` values are `recommended`, `price_asc`, `price_desc`, `trust_desc`, and `newest`. Accepted `verification` values are `all`, `inspected`, `id_checked`, and `meters_tested`; accepted `maxRisk` values are `all`, `low`, `medium`, and `high`, where `low` means a score of at least 85 and `medium` at least 60. Invalid query values return `422 VALIDATION_FAILED` with field `details`. Empty results return `{ "data": [], "pagination": { "page": 1, "pageSize": 12, "totalItems": 0, "totalPages": 0 } }`.
+
+Property list and detail responses are public-safe: they include listing fields, a public landlord label, media references, reviews, and the current trust report. They exclude landlord ID numbers, password fields, reset hashes, storage keys, internal notes, and other users' contact details. `GET /api/properties/:id/trust-report` returns the latest recorded assessment, or a freshly calculated one before the first record; factors come from `shared/trust.js` with a visible reason for every deduction. `GET /api/properties/:id/timeline` returns the `Submitted`, `Inspected`, and `Verified` steps with their dates and notes.
+
+Landlord mutations are scoped to owned properties: a non-owner landlord receives `403 FORBIDDEN` and no mutation occurs. Every requested status change is checked with `transitionListing`; a landlord cannot set `verified`, which returns `403 FORBIDDEN`. Relevant property mutations record a fresh `TrustAssessment` through the injected trust repository boundary.
+
 ## Saved homes and viewing requests
 
 | Method | Path | Auth | Notes |

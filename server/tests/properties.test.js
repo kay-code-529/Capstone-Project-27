@@ -1,0 +1,588 @@
+import session from 'express-session';
+import request from 'supertest';
+import { describe, expect, it } from 'vitest';
+import { calculateTrust } from '../../shared/trust.js';
+import { createApp } from '../app.js';
+import { createAuthService } from '../services/authService.js';
+import { createPropertyService } from '../services/propertyService.js';
+import { createTrustService } from '../services/trustService.js';
+
+const PASSWORD = 'StrongPass1';
+const FIXED_NOW = new Date('2026-11-30T00:00:00.000Z');
+const OWNER_EMAIL = 'k.mensah@example.com';
+const OTHER_EMAIL = 'e.addo@example.com';
+const OWNER_ID = 'user-landlord-a';
+
+function makeProperty(overrides = {}) {
+  return {
+    id: 'prop-1',
+    reference: 'RS-2894',
+    landlordId: OWNER_ID,
+    landlordName: 'K. Mensah',
+    landlordIdChecked: true,
+    landlordRating: 4.9,
+    landlordReviewCount: 14,
+    landlordIdNumber: 'GHA-000000000-0',
+    passwordHash: 'SHOULD-NOT-LEAK',
+    internalNotes: 'private inspection note',
+    title: 'Modern 2-Bedroom Apartment',
+    type: 'Apartment / Flat',
+    area: 'East Legon',
+    city: 'Accra',
+    region: 'Greater Accra',
+    addressLabel: 'Ambassadorial Enclave, East Legon, Accra',
+    description: 'Situated in a quiet, well-planned residential enclave off Lagos Avenue.',
+    amenities: ['Prepaid ECG Meter', 'Constant Water', 'Gated Compound'],
+    monthlyRent: 3200,
+    bedrooms: 2,
+    bathrooms: 2,
+    advanceMonths: 6,
+    status: 'verified',
+    submittedAt: '2026-11-03T00:00:00.000Z',
+    inspectedAt: '2026-11-06T00:00:00.000Z',
+    verifiedAt: '2026-11-09T00:00:00.000Z',
+    duplicateFlag: false,
+    priceOutlier: false,
+    reportCount: 0,
+    createdAt: FIXED_NOW.toISOString(),
+    updatedAt: FIXED_NOW.toISOString(),
+    ...overrides,
+  };
+}
+
+function seedRows() {
+  return [
+    makeProperty(),
+    makeProperty({
+      id: 'prop-2',
+      reference: 'RS-901',
+      landlordId: OWNER_ID,
+      landlordName: 'E. Addo',
+      landlordIdChecked: false,
+      landlordRating: null,
+      landlordReviewCount: 0,
+      title: 'Embassy Gardens Annex Flat',
+      area: 'Cantonments',
+      addressLabel: 'Cantonments, Accra',
+      monthlyRent: 4500,
+      advanceMonths: 24,
+      status: 'submitted',
+      submittedAt: '2026-11-04T00:00:00.000Z',
+      inspectedAt: null,
+      verifiedAt: null,
+      duplicateFlag: true,
+      priceOutlier: true,
+      reportCount: 1,
+      landlord: {
+        idNumber: 'GHA-111111111-1',
+        passwordHash: 'NESTED-PASSWORD-HASH',
+        phone: '0245559999',
+      },
+    }),
+    makeProperty({
+      id: 'prop-3',
+      reference: 'RS-442',
+      title: 'Affordable 1-Bedroom Hall',
+      area: 'Madina / Zongo Junction',
+      monthlyRent: 1200,
+      bedrooms: 1,
+      bathrooms: 1,
+      advanceMonths: 24,
+      status: 'draft',
+      submittedAt: null,
+      inspectedAt: null,
+      verifiedAt: null,
+      landlordIdChecked: false,
+      priceOutlier: false,
+    }),
+    makeProperty({
+      id: 'prop-4',
+      reference: 'RS-2895',
+      title: 'Dzorwulu Green Court',
+      area: 'Dzorwulu',
+      monthlyRent: 3800,
+      status: 'submitted',
+      verifiedAt: null,
+      landlordIdChecked: true,
+      inspectedAt: '2026-11-07T00:00:00.000Z',
+      duplicateFlag: false,
+      priceOutlier: false,
+    }),
+  ];
+}
+
+function createFakePropertyRepository(rows) {
+  const updates = [];
+  const created = [];
+  let nextId = rows.length + 1;
+
+  return {
+    updates,
+    created,
+    async findAll() {
+      return rows.map((row) => ({ ...row }));
+    },
+    async findById(id) {
+      const row = rows.find((candidate) => candidate.id === id);
+      return row ? { ...row } : null;
+    },
+    async create(values) {
+      const row = {
+        id: `prop-${nextId++}`,
+        createdAt: FIXED_NOW.toISOString(),
+        updatedAt: FIXED_NOW.toISOString(),
+        ...values,
+      };
+      rows.push(row);
+      created.push(row);
+      return { ...row };
+    },
+    async update(id, values) {
+      const row = rows.find((candidate) => candidate.id === id);
+      if (!row) return null;
+      Object.assign(row, values);
+      updates.push({ id, values: { ...values } });
+      return { ...row };
+    },
+  };
+}
+
+function createFakeTrustRepository() {
+  const records = [];
+  return {
+    records,
+    async latest(propertyId) {
+      const matches = records.filter((record) => record.propertyId === propertyId);
+      return matches.length ? { ...matches[matches.length - 1] } : null;
+    },
+    async record(values) {
+      const record = { id: `trust-${records.length + 1}`, ...values };
+      records.push(record);
+      return { ...record };
+    },
+  };
+}
+
+function createFakeInspectionRepository() {
+  const inspections = {
+    'prop-1': { id: 'inspection-1', propertyId: 'prop-1', items: { utilitiesConfirmed: true } },
+    'prop-4': { id: 'inspection-4', propertyId: 'prop-4', items: { utilitiesConfirmed: true } },
+  };
+  return {
+    async latest(propertyId) {
+      return inspections[propertyId] ? { ...inspections[propertyId] } : null;
+    },
+  };
+}
+
+function createFakeRelatedRepository(rows) {
+  return {
+    async listByProperty(propertyId) {
+      return rows.filter((row) => row.propertyId === propertyId).map((row) => ({ ...row }));
+    },
+  };
+}
+
+function createFakeUserModel() {
+  const users = [];
+  return {
+    users,
+    scope() {
+      return this;
+    },
+    unscoped() {
+      return this;
+    },
+    async findOne({ where }) {
+      return users.find((user) => user.email === where.email) ?? null;
+    },
+    async findByPk(id) {
+      return users.find((user) => user.id === id) ?? null;
+    },
+    async create(values) {
+      const user = {
+        id: `user-${users.length + 1}`,
+        status: 'active',
+        createdAt: FIXED_NOW.toISOString(),
+        updatedAt: FIXED_NOW.toISOString(),
+        ...values,
+      };
+      users.push(user);
+      return user;
+    },
+    async update(values, { where }) {
+      const user = users.find((candidate) => candidate.id === where.id);
+      if (!user) return [0];
+      Object.assign(user, values);
+      return [1];
+    },
+  };
+}
+
+function createFakeTokenModel() {
+  const tokens = [];
+  return {
+    tokens,
+    scope() {
+      return this;
+    },
+    unscoped() {
+      return this;
+    },
+    async create(values) {
+      const token = { id: `token-${tokens.length + 1}`, usedAt: null, ...values };
+      tokens.push(token);
+      return token;
+    },
+    async findOne({ where }) {
+      return tokens.find((token) => token.tokenHash === where.tokenHash) ?? null;
+    },
+    async update(values, { where }) {
+      const token = tokens.find((candidate) => candidate.id === where.id);
+      if (!token) return [0];
+      Object.assign(token, values);
+      return [1];
+    },
+  };
+}
+
+function setup() {
+  const rows = seedRows();
+  const propertyRepository = createFakePropertyRepository(rows);
+  const trustRepository = createFakeTrustRepository();
+  const trustService = createTrustService({ trustRepository, now: () => FIXED_NOW });
+  const propertyService = createPropertyService({
+    propertyRepository,
+    trustService,
+    inspectionRepository: createFakeInspectionRepository(),
+    mediaRepository: createFakeRelatedRepository([
+      {
+        id: 'media-1',
+        propertyId: 'prop-2',
+        kind: 'photo',
+        storageKey: 'private/secret-storage-key',
+        originalName: 'front.jpg',
+        mimeType: 'image/jpeg',
+        altText: 'Balcony',
+      },
+    ]),
+    reviewRepository: createFakeRelatedRepository([
+      {
+        id: 'review-1',
+        propertyId: 'prop-2',
+        userId: 'user-renter',
+        authorLabel: 'Kwesi A.',
+        rating: 4.9,
+        body: 'Smooth process and true to the photos.',
+        status: 'published',
+      },
+    ]),
+    now: () => FIXED_NOW,
+  });
+  const User = createFakeUserModel();
+  const authService = createAuthService({
+    User,
+    PasswordResetToken: createFakeTokenModel(),
+  });
+  const app = createApp({
+    authService,
+    propertyService,
+    sessionStore: new session.MemoryStore(),
+  });
+
+  return { app, rows, propertyRepository, trustRepository, propertyService, authService };
+}
+
+async function csrfToken(agent) {
+  const response = await agent.get('/api/health');
+  expect(response.status).toBe(200);
+  const cookie = (response.headers['set-cookie'] ?? []).find((entry) =>
+    entry.startsWith('XSRF-TOKEN='),
+  );
+  expect(cookie).toBeDefined();
+  return decodeURIComponent(cookie.split(';')[0].slice('XSRF-TOKEN='.length));
+}
+
+async function registerUser(agent, token, email, role, fullName) {
+  const response = await agent
+    .post('/api/auth/register')
+    .set('X-XSRF-TOKEN', token)
+    .send({
+      fullName,
+      email,
+      phone: '0245550100',
+      password: PASSWORD,
+      confirmPassword: PASSWORD,
+      role,
+    });
+  expect(response.status).toBe(201);
+  return response.body.user;
+}
+
+async function loginUser(agent, token, email) {
+  const response = await agent
+    .post('/api/auth/login')
+    .set('X-XSRF-TOKEN', token)
+    .send({ email, password: PASSWORD });
+  expect(response.status).toBe(200);
+  return response.body.user;
+}
+
+describe('property discovery API', () => {
+  it('paginates and filters listings on the server', async () => {
+    const { app } = setup();
+
+    const firstPage = await request(app).get(
+      '/api/properties?minPrice=3000&bedrooms=2&sort=price_desc&page=1&pageSize=1',
+    );
+    const secondPage = await request(app).get(
+      '/api/properties?minPrice=3000&bedrooms=2&sort=price_desc&page=2&pageSize=1',
+    );
+    const area = await request(app).get('/api/properties?area=Cantonments');
+    const query = await request(app).get('/api/properties?query=Embassy');
+    const inspected = await request(app).get('/api/properties?verification=inspected');
+    const lowRisk = await request(app).get('/api/properties?maxRisk=low');
+
+    expect(firstPage.status).toBe(200);
+    expect(firstPage.body.pagination).toEqual({
+      page: 1,
+      pageSize: 1,
+      totalItems: 3,
+      totalPages: 3,
+    });
+    expect(firstPage.body.data.map((item) => item.title)).toEqual([
+      'Embassy Gardens Annex Flat',
+    ]);
+    expect(secondPage.body.data.map((item) => item.title)).toEqual(['Dzorwulu Green Court']);
+    expect(area.body.data.map((item) => item.id)).toEqual(['prop-2']);
+    expect(query.body.data.map((item) => item.id)).toEqual(['prop-2']);
+    expect(inspected.body.data.map((item) => item.id)).toEqual(['prop-1', 'prop-4']);
+    expect(lowRisk.body.data.map((item) => item.id)).toEqual(['prop-1', 'prop-4']);
+  });
+
+  it('returns a well-formed empty page instead of an error', async () => {
+    const { app } = setup();
+
+    const response = await request(app).get('/api/properties?area=NonExistent');
+
+    expect(response.status).toBe(200);
+    expect(response.body.data).toEqual([]);
+    expect(response.body.pagination).toEqual({
+      page: 1,
+      pageSize: 12,
+      totalItems: 0,
+      totalPages: 0,
+    });
+  });
+
+  it('rejects invalid query values with 422 details and no value echo', async () => {
+    const { app } = setup();
+    const invalidPrice = 'not-a-price';
+
+    const response = await request(app).get(
+      `/api/properties?minPrice=${invalidPrice}&page=0`,
+    );
+
+    expect(response.status).toBe(422);
+    expect(response.body.error.code).toBe('VALIDATION_FAILED');
+    expect(response.body.error.details.map((detail) => detail.field)).toEqual(
+      expect.arrayContaining(['minPrice', 'page']),
+    );
+    expect(response.text).not.toContain(invalidPrice);
+    expect(response.text).not.toMatch(/stack|at Object\./i);
+  });
+
+  it('serves a public verification timeline with grounded labels and notes', async () => {
+    const { app } = setup();
+
+    const response = await request(app).get('/api/properties/prop-1/timeline');
+
+    expect(response.status).toBe(200);
+    expect(response.body.steps).toEqual([
+      { label: 'Submitted', date: '2026-11-03T00:00:00.000Z', note: 'Digital intake complete', done: true },
+      { label: 'Inspected', date: '2026-11-06T00:00:00.000Z', note: 'On-site field audit conducted', done: true },
+      { label: 'Verified', date: '2026-11-09T00:00:00.000Z', note: 'Compliance checked', done: true },
+    ]);
+  });
+});
+
+describe('explainable trust API', () => {
+  it('returns factors whose deductions reconcile with the score and carry reasons', async () => {
+    const { app, rows } = setup();
+    const risky = rows.find((row) => row.id === 'prop-2');
+    const expected = calculateTrust({
+      ...risky,
+      landlord: { idChecked: risky.landlordIdChecked },
+      inspection: { items: { utilitiesConfirmed: false } },
+    });
+
+    const response = await request(app).get('/api/properties/prop-2/trust-report');
+
+    expect(response.status).toBe(200);
+    expect(response.body.score).toBe(expected.score);
+    expect(response.body.band).toBe(expected.band);
+    expect(response.body.factors).toEqual(expected.factors);
+    expect(response.body.factors.length).toBeGreaterThan(0);
+    for (const factor of response.body.factors) {
+      expect(factor).toHaveProperty('label');
+      expect(factor).toHaveProperty('deduction');
+      expect(Number.isInteger(factor.deduction)).toBe(true);
+      expect(factor.deduction).toBeGreaterThan(0);
+      expect(typeof factor.detail).toBe('string');
+      expect(factor.detail.trim().length).toBeGreaterThan(0);
+    }
+    const totalDeduction = response.body.factors.reduce(
+      (total, factor) => total + factor.deduction,
+      0,
+    );
+    expect(response.body.score).toBe(Math.max(0, 100 - totalDeduction));
+  });
+});
+
+describe('property ownership and public-safe output', () => {
+  it('exposes only public-safe fields on detail responses', async () => {
+    const { app } = setup();
+
+    const response = await request(app).get('/api/properties/prop-2');
+
+    expect(response.status).toBe(200);
+    expect(response.body.id).toBe('prop-2');
+    expect(response.body.title).toBe('Embassy Gardens Annex Flat');
+    expect(response.body).not.toHaveProperty('landlordId');
+    expect(response.body).not.toHaveProperty('passwordHash');
+    expect(response.body).not.toHaveProperty('internalNotes');
+    expect(response.body.landlord).toEqual({
+      name: 'E. Addo',
+      idChecked: false,
+      rating: null,
+      reviewCount: 0,
+    });
+    expect(response.body.media).toHaveLength(1);
+    expect(response.body.media[0]).not.toHaveProperty('storageKey');
+    expect(response.body.reviews[0]).not.toHaveProperty('userId');
+    for (const secret of [
+      'GHA-000000000-0',
+      'GHA-111111111-1',
+      'SHOULD-NOT-LEAK',
+      'NESTED-PASSWORD-HASH',
+      'private/secret-storage-key',
+      'private inspection note',
+      '0245559999',
+    ]) {
+      expect(response.text).not.toContain(secret);
+    }
+  });
+
+  it('returns 403 and changes nothing when another landlord patches a property', async () => {
+    const { app, rows, propertyRepository, trustRepository } = setup();
+    const agent = request.agent(app);
+    const token = await csrfToken(agent);
+    await registerUser(agent, token, OWNER_EMAIL, 'landlord', 'K. Mensah');
+    await registerUser(agent, token, OTHER_EMAIL, 'landlord', 'E. Addo');
+    await loginUser(agent, token, OTHER_EMAIL);
+    const before = structuredClone(rows);
+
+    const response = await agent
+      .patch('/api/properties/prop-1')
+      .set('X-XSRF-TOKEN', token)
+      .send({ title: 'Changed by another landlord', status: 'submitted' });
+
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe('FORBIDDEN');
+    expect(rows).toEqual(before);
+    expect(propertyRepository.updates).toEqual([]);
+    expect(trustRepository.records).toEqual([]);
+  });
+
+  it('does not let a landlord set VERIFIED through the listing state machine', async () => {
+    const { app, rows, propertyRepository } = setup();
+    const agent = request.agent(app);
+    const token = await csrfToken(agent);
+    await registerUser(agent, token, OWNER_EMAIL, 'landlord', 'K. Mensah');
+    await loginUser(agent, token, OWNER_EMAIL);
+    const before = structuredClone(rows);
+
+    const response = await agent
+      .patch('/api/properties/prop-4')
+      .set('X-XSRF-TOKEN', token)
+      .send({ status: 'verified' });
+
+    expect([403, 422]).toContain(response.status);
+    expect(response.body.error.code).toMatch(/FORBIDDEN|VALIDATION_FAILED/);
+    expect(rows).toEqual(before);
+    expect(propertyRepository.updates).toEqual([]);
+  });
+
+  it('creates a landlord-owned property and refreshes its trust assessment', async () => {
+    const { app, propertyRepository, trustRepository } = setup();
+    const agent = request.agent(app);
+    const token = await csrfToken(agent);
+    const owner = await registerUser(agent, token, OWNER_EMAIL, 'landlord', 'K. Mensah');
+    await loginUser(agent, token, OWNER_EMAIL);
+
+    const response = await agent
+      .post('/api/properties')
+      .set('X-XSRF-TOKEN', token)
+      .send({
+        title: 'Charity Court Studio Residence',
+        type: 'Studio / Chamber & Hall',
+        area: 'East Legon',
+        monthlyRent: 3200,
+        bedrooms: 1,
+        bathrooms: 1,
+        advanceMonths: 6,
+        status: 'submitted',
+      });
+
+    expect(response.status).toBe(201);
+    expect(response.body.status).toBe('submitted');
+    expect(propertyRepository.created).toHaveLength(1);
+    expect(propertyRepository.created[0].landlordId).toBe(owner.id);
+    expect(trustRepository.records).toHaveLength(1);
+    // A newly submitted listing has no inspection, ID check or utility check yet.
+    expect(trustRepository.records[0]).toMatchObject({
+      propertyId: response.body.id,
+      score: 55,
+      band: 'High',
+    });
+  });
+});
+
+describe('property route security', () => {
+  it('requires CSRF and a session for unsafe property routes', async () => {
+    const { app } = setup();
+    const agent = request.agent(app);
+    const token = await csrfToken(agent);
+    const payload = {
+      title: 'Charity Court Studio Residence',
+      type: 'Studio / Chamber & Hall',
+      monthlyRent: 3200,
+      bedrooms: 1,
+      bathrooms: 1,
+      advanceMonths: 6,
+    };
+
+    const missingCsrf = await agent.post('/api/properties').send(payload);
+    const missingSession = await agent
+      .post('/api/properties')
+      .set('X-XSRF-TOKEN', token)
+      .send(payload);
+
+    expect(missingCsrf.status).toBe(403);
+    expect(missingCsrf.body.error.code).toBe('CSRF_FAILED');
+    expect(missingSession.status).toBe(401);
+    expect(missingSession.body.error.code).toBe('UNAUTHENTICATED');
+
+    await registerUser(agent, token, OWNER_EMAIL, 'landlord', 'K. Mensah');
+    await loginUser(agent, token, OWNER_EMAIL);
+    const authenticated = await agent
+      .post('/api/properties')
+      .set('X-XSRF-TOKEN', token)
+      .send(payload);
+    const me = await agent.get('/api/auth/me');
+
+    expect(authenticated.status).toBe(201);
+    expect(me.status).toBe(200);
+    expect(me.body.user.role).toBe('LANDLORD');
+  });
+});
