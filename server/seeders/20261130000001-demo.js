@@ -1,17 +1,25 @@
 import { createHash } from 'node:crypto';
+import { Op, Sequelize } from 'sequelize';
 import { createInitialState, DEMO_CREDENTIALS } from '../../src/data/seed.js';
 import { ADVANCE_LIMIT_MONTHS } from '../../shared/policy.js';
 import { calculateTrust } from '../../shared/trust.js';
 
 export const SEEDED_AT = new Date('2026-11-30T00:00:00.000Z');
+export const DEMO_ID_PREFIX = '00000000';
 
-// Stable, clearly demo-scoped UUIDs keep sample references reproducible.
-// Rollback relies on the SEEDED_AT timestamp marker, not recomputed UUIDs.
+// Stable, clearly demo-scoped UUIDs keep sample references reproducible and
+// give rollback an immutable discriminator independent of src/data/seed.js.
 function demoUuid(kind, key) {
   const hex = createHash('sha256').update(`rentsafe-demo:${kind}:${key}`).digest('hex');
   const body = hex.slice(0, 32);
-  return `${body.slice(0, 8)}-${body.slice(8, 12)}-4${body.slice(13, 16)}-a${body.slice(17, 20)}-${body.slice(20, 32)}`;
+  return `${DEMO_ID_PREFIX}-${body.slice(8, 12)}-4${body.slice(13, 16)}-a${body.slice(17, 20)}-${body.slice(20, 32)}`;
 }
+
+// Postgres has no LIKE operator for uuid columns, so cast to text first.
+const demoIdPredicate = (column) =>
+  Sequelize.where(Sequelize.cast(Sequelize.col(column), 'text'), {
+    [Op.like]: `${DEMO_ID_PREFIX}%`,
+  });
 
 const stamp = (row) => ({ ...row, createdAt: SEEDED_AT, updatedAt: SEEDED_AT });
 const toDate = (value) => (value ? new Date(value) : null);
@@ -313,6 +321,10 @@ export async function up(queryInterface) {
 
 export async function down(queryInterface) {
   for (const table of DELETE_ORDER) {
-    await queryInterface.bulkDelete(table, { createdAt: SEEDED_AT });
+    const discriminatorColumn = table === 'savedProperties' ? 'userId' : 'id';
+    await queryInterface.bulkDelete(table, {
+      createdAt: SEEDED_AT,
+      [discriminatorColumn]: demoIdPredicate(discriminatorColumn),
+    });
   }
 }
