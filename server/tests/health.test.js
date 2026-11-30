@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 
+const mockDatabase = (authenticate) => {
+  vi.doMock('../config/database.js', () => ({
+    getSequelize: () => ({ authenticate }),
+    closeDatabase: async () => {},
+  }));
+};
+
 describe('GET /api/health', () => {
   const originalDatabaseUrl = process.env.DATABASE_URL;
 
@@ -29,15 +36,25 @@ describe('GET /api/health', () => {
   });
 
   it('reports database ok when the connection check succeeds', async () => {
-    vi.doMock('../config/database.js', () => ({
-      getDatabaseStatus: async () => 'ok',
-      closeDatabase: async () => {},
-    }));
+    mockDatabase(async () => {});
     const { createApp } = await import('../app.js');
 
     const response = await request(createApp()).get('/api/health');
 
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ status: 'ok', database: 'ok' });
+  });
+
+  it('stays healthy with database unavailable when authenticate rejects', async () => {
+    mockDatabase(async () => {
+      throw new Error('simulated database outage');
+    });
+    const { createApp } = await import('../app.js');
+
+    const response = await request(createApp()).get('/api/health');
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ status: 'ok', database: 'unavailable' });
+    expect(response.text).not.toContain('simulated database outage');
   });
 });

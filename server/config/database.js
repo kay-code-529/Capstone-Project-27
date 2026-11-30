@@ -13,19 +13,6 @@ export function getSequelize() {
   return sequelize;
 }
 
-export async function getDatabaseStatus() {
-  if (!sequelize) {
-    return 'unavailable';
-  }
-
-  try {
-    await sequelize.authenticate();
-    return 'ok';
-  } catch {
-    return 'unavailable';
-  }
-}
-
 export async function closeDatabase() {
   if (sequelize) {
     await sequelize.close();

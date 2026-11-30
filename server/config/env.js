@@ -22,7 +22,7 @@ export function loadEnv(source = process.env) {
   }
 
   const isProduction = nodeEnv === 'production';
-  const port = parsePort(source.PORT ?? '3000');
+  const port = parsePort(source.PORT || '3000');
   const databaseUrl = source.DATABASE_URL ?? '';
   const testDatabaseUrl = source.TEST_DATABASE_URL ?? '';
   const sessionSecret = source.SESSION_SECRET ?? '';

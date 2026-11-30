@@ -24,7 +24,11 @@ export function createApp() {
   if (existsSync(distIndex)) {
     app.use(express.static(distDirectory));
     app.use((req, res, next) => {
-      if (req.method === 'GET' && !req.path.startsWith('/api/')) {
+      if (
+        req.method === 'GET' &&
+        req.path !== '/api' &&
+        !req.path.startsWith('/api/')
+      ) {
         return res.sendFile(distIndex);
       }
       next();
@@ -40,15 +44,20 @@ export function createApp() {
   });
 
   app.use((error, req, res, next) => {
-    const status =
+    let status =
       Number.isInteger(error.status) && error.status >= 400 && error.status < 600
         ? error.status
         : 500;
-    const code = error.code || (status === 500 ? 'INTERNAL_ERROR' : 'REQUEST_FAILED');
-    const message =
-      status === 500 && !error.expose
-        ? 'Unexpected server error'
-        : error.message;
+    let code = error.code || (status === 500 ? 'INTERNAL_ERROR' : 'REQUEST_FAILED');
+    let message =
+      status === 500 && !error.expose ? 'Unexpected server error' : error.message;
+
+    if (error.type === 'entity.parse.failed') {
+      status = 400;
+      code = 'REQUEST_FAILED';
+      message = 'Malformed JSON request';
+    }
+
     res.status(status).json({
       error: { code, message, details: error.details ?? null },
     });

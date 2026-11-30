@@ -1,7 +1,21 @@
 import { Router } from 'express';
-import { getDatabaseStatus } from '../config/database.js';
+import { getSequelize } from '../config/database.js';
 
 const router = Router();
+
+async function getDatabaseStatus() {
+  const connection = getSequelize();
+  if (!connection) {
+    return 'unavailable';
+  }
+
+  try {
+    await connection.authenticate();
+    return 'ok';
+  } catch {
+    return 'unavailable';
+  }
+}
 
 router.get('/health', async (req, res, next) => {
   try {
