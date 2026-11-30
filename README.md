@@ -1,8 +1,8 @@
 # RentSafe Ghana
 
-A rental-property discovery and verification prototype for a university capstone project.
+A rental-property discovery and verification capstone application. The repository currently contains the completed frontend prototype; the approved direction is a full-stack React + Express + PostgreSQL application described in `docs/superpowers/specs/2026-11-30-rentsafe-fullstack-design.md`.
 
-> Prototype disclaimer: all listings, inspection records, trust scores, accounts and escrow states are demonstration data. No real payments, identity verification or legal determinations take place.
+> Prototype disclaimer: all listings, inspection records, trust scores, accounts, reports, and escrow states are demonstration data. No real payments, identity verification, legal determinations, testimonials, statistics, or map coordinates are used.
 
 ## Setup
 
@@ -10,47 +10,67 @@ On this Windows machine, npm must be invoked as `npm.cmd` because PowerShell blo
 
 ```bash
 npm.cmd install
-npm.cmd run dev
+npm.cmd run dev        # Vite + Express together
 ```
 
-## Scripts
+Copy `.env.example` to `.env` and fill values locally. Never commit `.env`. In development the API works without PostgreSQL: `GET /api/health` reports `database: "unavailable"` until `DATABASE_URL` is configured.
 
-- `npm.cmd run dev` — local development server
+## Current scripts
+
+- `npm.cmd run dev` — Vite and Express together (`dev:web` + `dev:api`)
+- `npm.cmd run dev:web` — Vite only, with `/api` proxied to `http://localhost:3000`
+- `npm.cmd run dev:api` — Express API with `--watch`
+- `npm.cmd start` — Express entry point; serves the built SPA from `dist/` when present
 - `npm.cmd run build` — production build into `dist/`
 - `npm.cmd run preview` — serve the production build
-- `npm.cmd test -- --run` — run the test suite once
-- `npm.cmd run coverage` — run tests with coverage
+- `npm.cmd test -- --run` — run the frontend test suite once
+- `npm.cmd run test:api` — run the server test suite once
+- `npm.cmd run coverage` — run frontend tests with coverage
 
-## Structure
+## Current structure
 
 - `src/components/` — reusable UI, layout, property and media components
 - `src/pages/` — public and role-specific pages
-- `src/state/` — demo session and guarded application state
+- `src/state/` — demo session and guarded application state (to be replaced by API state)
 - `src/data/` — seeded demonstration records
-- `src/services/` — the only module that touches `localStorage`
+- `src/services/` — current localStorage boundary (to be removed after migration)
 - `src/utils/` — pure filtering, sorting and validation functions
 - `src/styles/` — design tokens, base styles and layout utilities
-- `docs/` — design, implementation plan, QA and project documentation
+- `docs/` — design, implementation plans, API contract, QA and project documentation
+- `server/` — Express app, environment/database config, health route and API tests
+- `src/api/` — browser API client with normalized errors
+- `shared/` — planned pure policy modules; not implemented yet
 
-## Demo boundaries
+## Full-stack boundaries
 
-- Frontend-only prototype: no real payments, escrow, authentication, identity verification, or legal determinations.
-- Demo data is seeded locally and persisted in versioned `localStorage` keys through `src/services/storage.js`.
-- Role switching is a demo control, not a security boundary.
+- Frontend-first experience: premium UI, responsive design, accessible interactions and purposeful motion.
+- Server-enforced auth/RBAC: client route guards are not security boundaries.
+- PostgreSQL persistence: no cross-user demo `localStorage`.
+- Escrow and verification remain labelled demonstrations.
+- No deployment, push, PR, purchase, or production data change without explicit PM approval.
 
-## Documentation
+## Documentation index
 
-- `docs/design-decisions.md` — architecture, trust/policy, and design decisions.
-- `docs/testing-report.md` — actual automated results, DevTools smoke, and manual QA status.
-- `docs/qa/manual-testing-checklist.md` — comprehensive manual QA checklist (human execution pending).
-- `docs/deployment.md` — architecture-based hosting recommendation and pre-deploy checklist (status: not deployed).
-- `docs/team-roles.md` — team role placeholders (**no names/dates fabricated**; pending human input).
-- `docs/milestones.md` — proposed internal schedule pending team approval; lecturer-confirmed deadlines none recorded.
-- `docs/qa/bug-log.md` — observed issues/limitations.
+- `docs/superpowers/specs/2026-11-30-rentsafe-fullstack-design.md` — full-stack design source of truth
+- `docs/superpowers/plans/2026-11-30-rentsafe-fullstack.md` — implementation plan
+- `docs/architecture.md` — system and module architecture
+- `docs/api-contract.md` — REST endpoint contract
+- `docs/ui-design-system.md` — tokens, primitives, layouts, accessibility
+- `docs/ui-library-comparison.md` — UI resource evaluation
+- `docs/animation-system.md` — animation stack and reduced-motion contract
+- `docs/technology-decisions.md` — decision record
+- `docs/design-decisions.md` — historical and current decisions
+- `docs/testing-report.md` — actual automated results and QA status
+- `docs/qa/manual-testing-checklist.md` — human QA checklist
+- `docs/qa/bug-log.md` — observed issues and limitations
+- `docs/deployment.md` — full-stack deployment readiness (not deployed)
+- `docs/team-roles.md` — official team roles; backend ownership PM-to-assign
+- `docs/milestones.md` — proposed phases and approval gates
+- `docs/source/figma-copy-inventory.md` — exact Figma copy source
 
 ## Team and deployment status
 
-- **Team members/dates:** Placeholder only (`TBD`) in `docs/team-roles.md`. I will not invent names.
-- **Project dates:** No lecturer-confirmed deadlines found in repo docs. `docs/milestones.md` contains proposed internal dates clearly labeled pending team review/approval.
-- **Deployment:** Not deployed. Recommended host for current static SPA: **Vercel (primary)** or **Netlify (equivalent)**, with SPA fallback to `index.html`. See `docs/deployment.md` before any deployment action.
-- **Manual QA / human signoff:** Not complete. See `docs/qa/manual-testing-checklist.md` and `docs/testing-report.md`.
+- **Team:** nine official members recorded in `docs/team-roles.md`; backend/database/security ownership pending PM assignment.
+- **Project dates:** no lecturer-confirmed deadlines recorded; milestones are proposals pending approval.
+- **Deployment:** not deployed. No host selected; see `docs/deployment.md`.
+- **Manual QA / human signoff:** not complete. The automated frontend results are historical; full-stack verification is pending implementation.
