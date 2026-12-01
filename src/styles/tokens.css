@@ -17,4 +17,58 @@
   --success: #0f7b52;
   --warning: #9a5b00;
   --danger: #b3261e;
+
+  /* Spacing scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --space-9: 96px;
+
+  /* Type scale */
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-md: 18px;
+  --text-lg: 20px;
+  --text-xl: 24px;
+  --text-2xl: 32px;
+  --text-3xl: 40px;
+  --text-4xl: 56px;
+  --line-height-tight: 1.2;
+  --line-height-body: 1.5;
+
+  /* Motion */
+  --motion-micro: 120ms;
+  --motion-state: 180ms;
+  --motion-expressive: 280ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Layering */
+  --z-header: 50;
+  --z-modal: 100;
+  --z-toast: 110;
+  --z-tooltip: 120;
+
+  /* Semantic state pairs */
+  --success-text: #0f7b52;
+  --success-surface: #e2f4ea;
+  --success-border: #b7ddc7;
+  --warning-text: #9a5b00;
+  --warning-surface: #fff1d6;
+  --warning-border: #f0d7a8;
+  --danger-text: #b3261e;
+  --danger-surface: #ffe9e7;
+  --danger-border: #f2c2be;
+  --info-text: var(--navy);
+  --info-surface: var(--badge);
+  --info-border: #bcd5f5;
+  --neutral-text: var(--text-secondary);
+  --neutral-surface: #eef0f4;
+  --neutral-border: var(--border);
+  --focus-ring: #2f6fed;
 }

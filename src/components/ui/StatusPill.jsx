@@ -9,7 +9,14 @@ const STATUS = {
   rejected: { label: 'Not published', tone: 'red' },
 };
 
-export default function StatusPill({ status }) {
+export default function StatusPill({ status, className = '' }) {
   const config = STATUS[status] || { label: status, tone: 'neutral' };
-  return <span className={`status-pill status-pill--${config.tone}`}>{config.label}</span>;
+  return (
+    <span
+      className={`status-pill status-pill--${config.tone} ${className}`.trim()}
+      data-status={status}
+    >
+      {config.label}
+    </span>
+  );
 }
