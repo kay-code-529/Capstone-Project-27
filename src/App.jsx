@@ -9,6 +9,7 @@ import LoginPage from './pages/auth/LoginPage.jsx';
 import SignupPage from './pages/auth/SignupPage.jsx';
 import ForgotPasswordPage from './pages/auth/ForgotPasswordPage.jsx';
 import ResetPasswordPage from './pages/auth/ResetPasswordPage.jsx';
+import AboutPage from './pages/AboutPage.jsx';
 import RoleRoute from './components/layout/RoleRoute.jsx';
 import RenterDashboardPage from './pages/renter/RenterDashboardPage.jsx';
 import RequestsPage from './pages/renter/RequestsPage.jsx';
@@ -46,6 +47,7 @@ export default function App() {
             <Route path="/signup" element={<PublicLayout><SignupPage /></PublicLayout>} />
             <Route path="/forgot-password" element={<PublicLayout><ForgotPasswordPage /></PublicLayout>} />
             <Route path="/reset-password" element={<PublicLayout><ResetPasswordPage /></PublicLayout>} />
+            <Route path="/about" element={<PublicLayout><AboutPage /></PublicLayout>} />
             <Route path="/renter" element={<RoleRoute allow={['renter']}><RenterDashboardPage /></RoleRoute>} />
             <Route path="/renter/requests" element={<RoleRoute allow={['renter']}><RequestsPage /></RoleRoute>} />
             <Route path="/renter/reports" element={<RoleRoute allow={['renter']}><ReportPage /></RoleRoute>} />
