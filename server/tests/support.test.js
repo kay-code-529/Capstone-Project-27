@@ -1,7 +1,7 @@
 import session from 'express-session';
 import bcrypt from 'bcryptjs';
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app.js';
 import { createAuthService } from '../services/authService.js';
 import { createMediaService } from '../services/mediaService.js';
@@ -9,7 +9,7 @@ import {
   createNotificationService,
   createSavedPropertyService,
 } from '../services/notificationService.js';
-import { createEscrowService } from '../services/escrowService.js';
+import { createDefaultEscrowService, createEscrowService } from '../services/escrowService.js';
 
 const PASSWORD = 'StrongPass1';
 const TEN_MB = 10 * 1024 * 1024;
@@ -647,5 +647,129 @@ describe('escrow simulation API', () => {
     });
     expect(TEN_MB).toBe(10 * 1024 * 1024);
     expect(repositories.escrow.rows).toHaveLength(1);
+  });
+});
+
+afterEach(() => {
+  vi.doUnmock('../models/index.js');
+  vi.doUnmock('../config/database.js');
+});
+
+describe('escrow idempotency with PostgreSQL transaction semantics', () => {
+  function setupDefaultEscrowApp() {
+    const transaction = { id: 'pg-tx', aborted: false };
+    const rows = [];
+    const createCalls = [];
+
+    const EscrowSimulation = {
+      async create(values, options) {
+        createCalls.push({
+          transaction: options.transaction,
+          exception: options.exception,
+          returning: options.returning,
+        });
+        const duplicate = rows.find(
+          (row) => row.idempotencyKey === values.idempotencyKey,
+        );
+        if (duplicate) {
+          if (options.exception !== true || options.returning !== true) {
+            // A plain INSERT violation aborts the whole PostgreSQL transaction.
+            transaction.aborted = true;
+            const error = new Error('duplicate key value violates unique constraint');
+            error.name = 'SequelizeUniqueConstraintError';
+            error.code = '23505';
+            throw error;
+          }
+          // With exception/returning, Sequelize catches the violation inside
+          // the savepoint path and returns an instance with a null primary key.
+          return { ...values, id: null };
+        }
+        const row = { id: `escrow-${rows.length + 1}`, attempts: 0, checks: {}, ...values };
+        rows.push(row);
+        return { ...row };
+      },
+      async findOne({ where, transaction: optionsTransaction }) {
+        if (optionsTransaction?.aborted) {
+          const error = new Error(
+            'current transaction is aborted, commands ignored until end of transaction block',
+          );
+          error.code = '25P02';
+          throw error;
+        }
+        const row = rows.find((candidate) => candidate.idempotencyKey === where.idempotencyKey);
+        return row ? { ...row } : null;
+      },
+      async findByPk(id) {
+        const row = rows.find((candidate) => String(candidate.id) === String(id));
+        return row ? { ...row } : null;
+      },
+    };
+    const models = {
+      Property: {
+        async findByPk(id) {
+          return id === 'prop-1' || id === 'prop-2' ? makeProperty({ id }) : null;
+        },
+      },
+      EscrowSimulation,
+    };
+    const sequelize = {
+      async transaction(work) {
+        return work(transaction);
+      },
+    };
+
+    vi.doMock('../models/index.js', () => ({ default: models }));
+    vi.doMock('../config/database.js', () => ({ getSequelize: () => sequelize }));
+
+    const { User, PasswordResetToken } = makeFakeModels();
+    const app = createApp({
+      authService: createAuthService({ User, PasswordResetToken }),
+      workflowService: {},
+      mediaService: {},
+      notificationService: {},
+      savedPropertyService: {},
+      escrowService: createDefaultEscrowService(),
+      sessionStore: new session.MemoryStore(),
+    });
+    return { app, rows, createCalls, transaction };
+  }
+
+  it('replays through a savepoint-safe claim instead of an aborted PostgreSQL transaction', async () => {
+    const { app, rows, createCalls, transaction } = setupDefaultEscrowApp();
+    const agent = request.agent(app);
+    const token = await csrfToken(agent);
+    await login(agent, token, EMAILS.renter);
+
+    const first = await agent
+      .post('/api/escrow-simulations')
+      .set('X-XSRF-TOKEN', token)
+      .set('Idempotency-Key', 'pg-savepoint-intent')
+      .send({ propertyId: 'prop-1' });
+    expect(first.status).toBe(201);
+
+    const replay = await agent
+      .post('/api/escrow-simulations')
+      .set('X-XSRF-TOKEN', token)
+      .set('Idempotency-Key', 'pg-savepoint-intent')
+      .send({ propertyId: 'prop-1' });
+    expect(replay.status).toBe(201);
+    expect(replay.body.simulation.id).toBe(first.body.simulation.id);
+    expect(rows).toHaveLength(1);
+    expect(transaction.aborted).toBe(false);
+    expect(createCalls.length).toBeGreaterThanOrEqual(2);
+    for (const call of createCalls) {
+      expect(call.exception).toBe(true);
+      expect(call.returning).toBe(true);
+      expect(call.transaction).toBe(transaction);
+    }
+
+    const reused = await agent
+      .post('/api/escrow-simulations')
+      .set('X-XSRF-TOKEN', token)
+      .set('Idempotency-Key', 'pg-savepoint-intent')
+      .send({ propertyId: 'prop-2' });
+    expect(reused.status).toBe(422);
+    expect(reused.body.error.code).toBe('IDEMPOTENCY_KEY_REUSED');
+    expect(rows).toHaveLength(1);
   });
 });

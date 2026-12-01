@@ -42,6 +42,21 @@ function isUniqueViolation(error) {
   );
 }
 
+function duplicateClaimError() {
+  // Compatible with the error Sequelize raises when a savepoint catches a
+  // unique violation, so the replay path below handles both forms.
+  const error = new Error('duplicate key value violates unique constraint');
+  error.name = 'SequelizeUniqueConstraintError';
+  error.code = '23505';
+  return error;
+}
+
+function hasNullPrimaryKey(row) {
+  if (!row || typeof row !== 'object') return false;
+  const id = typeof row.get === 'function' ? row.get('id', { raw: true }) : row.id;
+  return id === null || id === undefined;
+}
+
 function isObject(value) {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -161,11 +176,10 @@ export function createEscrowService({
     const timestamp = now();
 
     return transaction(async (tx) => {
-      let created;
       try {
         // The unique idempotencyKey index is the claim. There is deliberately
         // no pre-read: concurrent callers are resolved by the database.
-        created = await escrowRepository.claim(
+        const created = await escrowRepository.claim(
           {
             reference: `SIM-${Date.now().toString(36).toUpperCase()}-${randomUUID().slice(0, 8).toUpperCase()}`,
             propertyId: propertyRef,
@@ -182,6 +196,10 @@ export function createEscrowService({
           },
           tx,
         );
+        // findOrCreate-style calls with exception/returning can report a
+        // swallowed unique violation as an instance with no primary key.
+        if (hasNullPrimaryKey(created)) throw duplicateClaimError();
+        return toPublicSimulation(created);
       } catch (error) {
         if (!isUniqueViolation(error)) throw error;
         const existing = plain(await escrowRepository.findByIdempotencyKey(key, tx));
@@ -193,7 +211,6 @@ export function createEscrowService({
         }
         return toPublicSimulation(existing);
       }
-      return toPublicSimulation(created);
     });
   }
 
@@ -287,7 +304,14 @@ export function createDefaultEscrowService() {
         escrowRepository: {
           async claim(values, tx) {
             if (!models) throw new ApiError(503, 'ESCROW_UNAVAILABLE', 'Escrow storage is not configured.');
-            return models.EscrowSimulation.create(values, optionsForTransaction(tx));
+            // Mirror Sequelize v6 findOrCreate: exception/returning wrap the
+            // INSERT in a savepoint so a unique-key conflict does not abort
+            // the outer transaction before the replay lookup runs.
+            return models.EscrowSimulation.create(values, {
+              ...optionsForTransaction(tx),
+              exception: true,
+              returning: true,
+            });
           },
           async findByIdempotencyKey(key, tx) {
             return (
