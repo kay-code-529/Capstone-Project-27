@@ -12,9 +12,19 @@ import { createViewingRequestRoutes } from './routes/viewingRequests.js';
 import { createInspectionRoutes } from './routes/inspections.js';
 import { createAdminRoutes } from './routes/admin.js';
 import { createReportRoutes } from './routes/reports.js';
+import { createUploadRoutes } from './routes/uploads.js';
+import { createNotificationRoutes } from './routes/notifications.js';
+import { createRenterRoutes } from './routes/renter.js';
+import { createEscrowRoutes } from './routes/escrow.js';
 import { createDefaultAuthService } from './services/authService.js';
 import { createDefaultPropertyService } from './services/propertyService.js';
 import { createDefaultWorkflowService } from './services/workflowService.js';
+import { createDefaultMediaService } from './services/mediaService.js';
+import {
+  createDefaultNotificationService,
+  createDefaultSavedPropertyService,
+} from './services/notificationService.js';
+import { createDefaultEscrowService } from './services/escrowService.js';
 import { csrfProtect } from './middleware/csrf.js';
 import { ApiError, errorHandler } from './middleware/errors.js';
 
@@ -37,6 +47,10 @@ export function createApp(options = {}) {
   );
 
   const workflowService = options.workflowService ?? createDefaultWorkflowService();
+  const mediaService = options.mediaService ?? createDefaultMediaService();
+  const notificationService = options.notificationService ?? createDefaultNotificationService();
+  const savedPropertyService = options.savedPropertyService ?? createDefaultSavedPropertyService();
+  const escrowService = options.escrowService ?? createDefaultEscrowService();
 
   const api = express.Router();
   api.use(csrfProtect);
@@ -55,6 +69,10 @@ export function createApp(options = {}) {
   api.use('/inspections', createInspectionRoutes({ workflowService }));
   api.use('/admin', createAdminRoutes({ workflowService }));
   api.use('/reports', createReportRoutes({ workflowService }));
+  api.use('/uploads', createUploadRoutes({ mediaService }));
+  api.use('/notifications', createNotificationRoutes({ notificationService }));
+  api.use('/renter', createRenterRoutes({ savedPropertyService }));
+  api.use('/escrow-simulations', createEscrowRoutes({ escrowService }));
   app.use('/api', api);
 
   if (existsSync(distIndex)) {

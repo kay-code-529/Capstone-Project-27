@@ -75,7 +75,7 @@ Landlord mutations are scoped to owned properties: a non-owner landlord receives
 | PATCH | `/api/viewing-requests/:id/reschedule` | owning renter | `{ preferredDate, preferredTime }` |
 | PATCH | `/api/viewing-requests/:id/cancel` | owning renter | empty |
 
-Validation: date must be tomorrow or later; phone must be a complete Ghana number; message max 400 characters.
+Validation: date must be tomorrow or later; phone must be a complete Ghana number; message max 400 characters. Saved-home routes are renter-only; POST and DELETE are idempotent and every list or mutation is scoped to the authenticated user.
 
 ## Inspections and admin moderation
 
@@ -112,13 +112,17 @@ Inspection completion accepts exactly these five checks: `Premises match the pho
 | PATCH | `/api/escrow-simulations/:id/walkthrough` | owning renter | Five physical walkthrough checks |
 | PATCH | `/api/escrow-simulations/:id/handover` | owning renter | Completes labelled demo simulation |
 
+Uploads accept only PNG, JPG, WebP, PDF, MP4, MOV and WebM content with a matching extension, declared MIME type and file signature, capped at 10 MB. Stored media gets a generated UUID key in a non-static directory; responses expose a media id and URL but never the storage key, and only authenticated authorized users can stream the bytes. Notifications are owner-scoped: another user's notification is `404 NOT_FOUND`, not a distinguishable conflict.
+
+Escrow simulations never collect money or call a payment provider; every response is labelled `SIMULATION ONLY` with `moneyCollected: false`. A property that is not verified produces `status: 'failed'` with `hold: null`. The walkthrough requires all five checks (`Premises match the listing`, `Keys collected`, `Utilities working`, `Inventory complete`, `No damage observed`) before handover can mark the demo simulation `funds_released`.
+
 ## Health
 
 `GET /api/health` → `{ status: 'ok', database: 'ok'|'unavailable' }`.
 
 ## Idempotency
 
-Escrow simulation is the only money-adjacent endpoint and is simulated. The client generates one `Idempotency-Key` per intent and reuses it on retry. The server stores a unique key plus a request hash in one atomic insert. Same key + same payload replays the stored result; same key + different payload returns `422 IDEMPOTENCY_KEY_REUSED`. Concurrent duplicate returns `409 IDEMPOTENCY_IN_PROGRESS`.
+Escrow simulation is the only money-adjacent endpoint and is simulated. The client generates one `Idempotency-Key` per intent and reuses it on retry. The server claims the unique `idempotencyKey` index in one atomic insert, with the request identity (renter and property) persisted on the claimed row; it does not read before claiming. Same key + same payload replays the stored result; same key + different payload returns `422 IDEMPOTENCY_KEY_REUSED`. Concurrent duplicate returns `409 IDEMPOTENCY_IN_PROGRESS`.
 
 ## Public-safe fields
 
