@@ -249,7 +249,9 @@ test('a delayed authenticated /me cannot restore the user after logout', async (
   });
   vi.stubGlobal('fetch', fetchMock);
 
-  renderAuth(<SessionProbe />);
+  const client = makeClient();
+
+  renderAuth(<SessionProbe />, { client });
   expect(screen.getByTestId('status')).toHaveTextContent('loading');
 
   // Log out while the initial /me request is still in flight, then let the
@@ -259,6 +261,8 @@ test('a delayed authenticated /me cannot restore the user after logout', async (
 
   resolveMe(jsonResponse(200, { user: ADMIN_USER }));
   await flushAsyncWork();
+  // Assert the cache directly: the DOM can lag the cache and hide the race.
+  expect(client.getQueryData(['auth', 'session'])).toBeNull();
   expect(screen.getByTestId('auth-error')).toHaveTextContent('none');
   expect(screen.getByTestId('status')).toHaveTextContent('anonymous');
   expect(screen.getByTestId('user')).toHaveTextContent('none');
