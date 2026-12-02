@@ -70,7 +70,7 @@ export default function ViewingRequestModal({ open, onClose, property }) {
         propertyId: property.id,
         preferredDate: values.date,
         preferredTime: values.time,
-        phone: values.phone,
+        phone: values.phone.replace(/[\s-]/g, ''),
         message: values.message,
       });
       setSent(true);
@@ -98,7 +98,8 @@ export default function ViewingRequestModal({ open, onClose, property }) {
             <div className="form-alert" role="alert">
               <strong>Check your details</strong>
               <p>The viewing request has not been sent. Correct the highlighted fields, then send the request again.</p>
-              <p>Your other details are preserved.</p>
+              <span>Your other details are preserved.</span>
+              {errors.role && <p>{errors.role}</p>}
               {errors.submit && <p>{errors.submit}</p>}
             </div>
           )}
@@ -124,7 +125,7 @@ export default function ViewingRequestModal({ open, onClose, property }) {
           </Field>
           <span className="character-count">{values.message.length}/400</span>
 
-          <Field label="Contact phone" htmlFor="viewing-phone" hint="Used only to coordinate your viewing." error={errors.phone || errors.role}>
+          <Field label="Contact phone" htmlFor="viewing-phone" hint="Used only to coordinate your viewing." error={errors.phone}>
             <input
               id="viewing-phone"
               type="tel"

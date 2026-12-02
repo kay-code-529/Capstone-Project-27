@@ -211,7 +211,9 @@ test('anonymous visitors are asked to sign in as a renter instead of sending', a
   await userEvent.type(screen.getByLabelText(/message to landlord/i), 'I would like to check the water supply.');
   await userEvent.click(screen.getByRole('button', { name: /send viewing request/i }));
 
-  expect(screen.getByText(/sign in as the renter demo role/i)).toBeInTheDocument();
+  const alert = screen.getByRole('alert');
+  expect(alert).toHaveTextContent(/sign in as the renter demo role/i);
+  expect(screen.getByLabelText(/contact phone/i)).not.toHaveAttribute('aria-invalid', 'true');
   expect(postCalls()).toHaveLength(0);
 });
 
@@ -230,7 +232,7 @@ test('signed-in renter sends one API viewing request with a CSRF header', async 
 
   await userEvent.click(screen.getByRole('button', { name: /^request viewing$/i }));
   fireEvent.change(screen.getByLabelText(/preferred date/i), { target: { value: localDate(2) } });
-  await userEvent.type(screen.getByLabelText(/contact phone/i), '0245550187');
+  await userEvent.type(screen.getByLabelText(/contact phone/i), '024 555 0187');
   await userEvent.type(screen.getByLabelText(/message to landlord/i), 'I would like to check the water supply.');
   await userEvent.click(screen.getByRole('button', { name: /send viewing request/i }));
 
@@ -245,5 +247,34 @@ test('signed-in renter sends one API viewing request with a CSRF header', async 
     preferredTime: '10:00',
     phone: '0245550187',
     message: 'I would like to check the water supply.',
+  });
+});
+
+test('a viewing request can be sent without a message', async () => {
+  authUser = {
+    id: 'renter-1',
+    email: 'renter@demo.rentsafe.gh',
+    fullName: 'Renter',
+    role: 'RENTER',
+    status: 'ACTIVE',
+  };
+  document.cookie = 'XSRF-TOKEN=test-token; path=/';
+  renderDetail();
+  await waitFor(() => expect(screen.getByTestId('auth-status')).toHaveTextContent('authenticated'));
+  await screen.findByRole('heading', { name: 'API Verified Apartment' });
+
+  await userEvent.click(screen.getByRole('button', { name: /^request viewing$/i }));
+  fireEvent.change(screen.getByLabelText(/preferred date/i), { target: { value: localDate(2) } });
+  await userEvent.type(screen.getByLabelText(/contact phone/i), '0245550187');
+  await userEvent.click(screen.getByRole('button', { name: /send viewing request/i }));
+
+  expect(await screen.findByText('Viewing request sent')).toBeInTheDocument();
+  const body = JSON.parse(postCalls()[0][1].body);
+  expect(body).not.toHaveProperty('message');
+  expect(body).toMatchObject({
+    propertyId: PROPERTY_ID,
+    preferredDate: localDate(2),
+    preferredTime: '10:00',
+    phone: '0245550187',
   });
 });

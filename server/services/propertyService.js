@@ -50,8 +50,31 @@ const EDITABLE_FIELDS = [
 const SORTS = new Set(['recommended', 'price_asc', 'price_desc', 'trust_desc', 'newest']);
 const VERIFICATIONS = new Set(['all', 'inspected', 'id_checked', 'meters_tested']);
 const RISKS = new Set(['all', 'low', 'medium', 'high']);
+// PM decision (2026-12-02, BL-012): only verified listings are public.
+// Drafts, submitted/in-review records, and rejected records stay private.
+const PUBLIC_STATUSES = new Set(['verified']);
 const DEFAULT_PAGE_SIZE = 12;
 const MAX_PAGE_SIZE = 50;
+
+function isPubliclyListed(row) {
+  return PUBLIC_STATUSES.has(String(plain(row)?.status ?? '').toLowerCase());
+}
+
+function buildFacets(rows = []) {
+  const areaCounts = new Map();
+  const types = {};
+  for (const row of rows) {
+    const record = plain(row) ?? {};
+    if (record.area) areaCounts.set(record.area, (areaCounts.get(record.area) ?? 0) + 1);
+    if (record.type) types[record.type] = (types[record.type] ?? 0) + 1;
+  }
+  return {
+    areas: [...areaCounts.entries()]
+      .map(([value, count]) => ({ value, count }))
+      .sort((left, right) => right.count - left.count || left.value.localeCompare(right.value)),
+    types,
+  };
+}
 
 function plain(value) {
   if (!value) return null;
@@ -337,12 +360,21 @@ export function createPropertyService({
     return plain(row);
   }
 
+  async function findPublicRow(id) {
+    const row = await findRow(id);
+    if (!isPubliclyListed(row)) {
+      throw new ApiError(404, 'NOT_FOUND', 'Property not found.');
+    }
+    return row;
+  }
+
   async function listProperties(filters = {}, pagination = {}) {
     const normalizedFilters = normalizeFilters(filters);
     const normalizedPagination = normalizePagination(pagination);
     const sort = normalizeSort(filters.sort ?? pagination.sort);
 
-    const rows = await propertyRepository.findAll();
+    const rows = (await propertyRepository.findAll()).filter(isPubliclyListed);
+    const facets = buildFacets(rows);
     const entries = await Promise.all(rows.map((row) => withReport(row)));
     const filtered = filterEntries(entries, normalizedFilters);
     const sorted = sortEntries(filtered, sort);
@@ -355,11 +387,11 @@ export function createPropertyService({
         .slice(offset, offset + normalizedPagination.pageSize)
         .map((entry) => toPublicProperty(entry.row, entry.report)),
       pagination: { ...normalizedPagination, totalItems, totalPages },
+      facets,
     };
   }
 
-  async function getPropertyDetail(id) {
-    const row = await findRow(id);
+  async function buildDetail(row) {
     const entry = await withReport(row);
     const media = mediaRepository ? await mediaRepository.listByProperty(row.id) : [];
     const reviews = reviewRepository ? await reviewRepository.listByProperty(row.id) : [];
@@ -370,14 +402,18 @@ export function createPropertyService({
     };
   }
 
+  async function getPropertyDetail(id) {
+    return buildDetail(await findPublicRow(id));
+  }
+
   async function getTrustReport(id) {
-    const row = await findRow(id);
+    const row = await findPublicRow(id);
     const entry = await withReport(row);
     return entry.report;
   }
 
   async function getTimeline(id) {
-    const row = await findRow(id);
+    const row = await findPublicRow(id);
     return {
       steps: [
         {
@@ -447,7 +483,7 @@ export function createPropertyService({
     }
 
     if (!Object.keys(values).length) {
-      return getPropertyDetail(id);
+      return buildDetail(row);
     }
 
     const updated = plain(await propertyRepository.update(id, values));

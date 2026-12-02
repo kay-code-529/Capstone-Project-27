@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAutoAnimate } from '@formkit/auto-animate/react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
@@ -68,27 +68,28 @@ export default function BrowsePage() {
   const filters = filtersFromParams(searchParams);
   const sort = searchParams.get('sort') || 'recommended';
   const page = pageFromParams(searchParams);
-  const { data: results, pagination, isLoading, isFetching, isError, error, refetch } = useProperties({
+  const { data: results, pagination, facets, isLoading, isFetching, isError, error, refetch } = useProperties({
     filters,
     sort,
     page,
     pageSize: PAGE_SIZE,
   });
 
-  const { areas, typeCounts } = useMemo(() => {
-    const areaCounts = new Map();
-    const countsByType = {};
-    results.forEach((property) => {
-      areaCounts.set(property.area, (areaCounts.get(property.area) || 0) + 1);
-      countsByType[property.type] = (countsByType[property.type] || 0) + 1;
-    });
-    return {
-      areas: [...areaCounts.entries()]
-        .map(([value, count]) => ({ value, count }))
-        .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value)),
-      typeCounts: countsByType,
-    };
-  }, [results]);
+  const areas = facets?.areas ?? [];
+  const typeCounts = facets?.types ?? {};
+
+  const totalItems = pagination?.totalItems ?? 0;
+  const totalPages = pagination?.totalPages ?? 0;
+  const pageOutOfRange = totalPages > 0 && page > totalPages;
+  const displayPage = pageOutOfRange ? totalPages : page;
+
+  useEffect(() => {
+    if (!pageOutOfRange) return;
+    const next = new URLSearchParams(searchParams);
+    if (totalPages <= 1) next.delete('page');
+    else next.set('page', String(totalPages));
+    setSearchParams(next, { replace: true });
+  }, [pageOutOfRange, totalPages, searchParams, setSearchParams]);
 
   const applyFilters = (nextFilters) => {
     const next = new URLSearchParams(searchParams);
@@ -122,10 +123,8 @@ export default function BrowsePage() {
     dispatch({ type: state.savedPropertyIds.includes(id) ? A['PROPERTY/UNSAVE'] : A['PROPERTY/SAVE'], id });
   };
 
-  const totalItems = pagination?.totalItems ?? 0;
-  const totalPages = pagination?.totalPages ?? 0;
-  const rangeStart = totalItems === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
-  const rangeEnd = Math.min(page * PAGE_SIZE, totalItems);
+  const rangeStart = totalItems === 0 ? 0 : (displayPage - 1) * PAGE_SIZE + 1;
+  const rangeEnd = Math.min(displayPage * PAGE_SIZE, totalItems);
 
   return (
     <div className="container browse-page section stack">
@@ -205,7 +204,7 @@ export default function BrowsePage() {
               <div className="cluster">
                 <Button
                   variant="secondary"
-                  onClick={() => applyFilters({ ...filters, maxPrice: filters.maxPrice === '6000' ? '' : '6000' })}
+                  onClick={() => applyFilters({ ...filters, minPrice: '', maxPrice: '' })}
                 >
                   Increase your budget range.
                 </Button>
@@ -227,18 +226,18 @@ export default function BrowsePage() {
           <Button
             variant="secondary"
             size="sm"
-            disabled={page <= 1 || isFetching}
-            onClick={() => goToPage(page - 1)}
+            disabled={displayPage <= 1 || isFetching}
+            onClick={() => goToPage(displayPage - 1)}
             aria-label="Previous page"
           >
             <ChevronLeft size={16} aria-hidden="true" /> Previous
           </Button>
-          <span>Page {page} of {totalPages}</span>
+          <span>Page {displayPage} of {totalPages}</span>
           <Button
             variant="secondary"
             size="sm"
-            disabled={page >= totalPages || isFetching}
-            onClick={() => goToPage(page + 1)}
+            disabled={displayPage >= totalPages || isFetching}
+            onClick={() => goToPage(displayPage + 1)}
             aria-label="Next page"
           >
             Next <ChevronRight size={16} aria-hidden="true" />

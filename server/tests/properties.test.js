@@ -66,7 +66,7 @@ function seedRows() {
       addressLabel: 'Cantonments, Accra',
       monthlyRent: 4500,
       advanceMonths: 24,
-      status: 'submitted',
+      status: 'verified',
       submittedAt: '2026-11-04T00:00:00.000Z',
       inspectedAt: null,
       verifiedAt: null,
@@ -101,7 +101,7 @@ function seedRows() {
       title: 'Dzorwulu Green Court',
       area: 'Dzorwulu',
       monthlyRent: 3800,
-      status: 'submitted',
+      status: 'verified',
       verifiedAt: null,
       landlordIdChecked: true,
       inspectedAt: '2026-11-07T00:00:00.000Z',
@@ -379,7 +379,6 @@ describe('property discovery API', () => {
     expect(response.body.data.map((item) => item.id)).toEqual([
       'prop-1',
       'prop-2',
-      'prop-3',
       'prop-4',
     ]);
   });
@@ -401,7 +400,6 @@ describe('property discovery API', () => {
       'prop-2',
       'prop-4',
       'prop-1',
-      'prop-3',
     ]);
   });
 
@@ -418,6 +416,53 @@ describe('property discovery API', () => {
       totalItems: 0,
       totalPages: 0,
     });
+  });
+
+  it('hides every non-verified listing from public read paths', async () => {
+    const rows = seedRows();
+    rows.push(
+      makeProperty({ id: 'prop-5', reference: 'RS-777', title: 'Rejected Listing', status: 'rejected' }),
+      makeProperty({ id: 'prop-6', reference: 'RS-778', title: 'Submitted Listing', status: 'submitted' }),
+      makeProperty({
+        id: 'prop-7',
+        reference: 'RS-779',
+        title: 'In-Review Listing',
+        status: 'inspection_complete',
+      }),
+    );
+    const { app } = setup(rows);
+
+    const list = await request(app).get('/api/properties?pageSize=50');
+
+    expect(list.status).toBe(200);
+    expect(list.body.data.map((item) => item.id)).toEqual(['prop-1', 'prop-2', 'prop-4']);
+    for (const propertyId of ['prop-3', 'prop-5', 'prop-6', 'prop-7']) {
+      for (const suffix of ['', '/timeline', '/trust-report']) {
+        const response = await request(app).get(`/api/properties/${propertyId}${suffix}`);
+        expect(response.status).toBe(404);
+        expect(response.body.error.code).toBe('NOT_FOUND');
+      }
+    }
+  });
+
+  it('returns facet counts over the full public set rather than one page', async () => {
+    const { app } = setup();
+
+    const response = await request(app).get('/api/properties?page=1&pageSize=1');
+
+    expect(response.status).toBe(200);
+    expect(response.body.data).toHaveLength(1);
+    expect(response.body.facets.areas).toEqual(
+      expect.arrayContaining([
+        { value: 'Cantonments', count: 1 },
+        { value: 'East Legon', count: 1 },
+        { value: 'Dzorwulu', count: 1 },
+      ]),
+    );
+    expect(response.body.facets.areas.map((area) => area.value)).not.toContain(
+      'Madina / Zongo Junction',
+    );
+    expect(response.body.facets.types['Apartment / Flat']).toBe(3);
   });
 
   it('rejects invalid query values with 422 details and no value echo', async () => {

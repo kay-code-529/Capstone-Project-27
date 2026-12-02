@@ -63,6 +63,7 @@ export function useProperties({ filters = {}, sort = 'recommended', page = 1, pa
   return {
     data: query.data?.data ?? [],
     pagination: query.data?.pagination ?? null,
+    facets: query.data?.facets ?? { areas: [], types: {} },
     isLoading: query.isPending,
     isFetching: query.isFetching,
     isError: query.isError,

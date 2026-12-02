@@ -17,7 +17,7 @@ export function validateViewingRequest(values, today = new Date()) {
   if (!GHANA_PHONE.test(String(values.phone || '').replace(/[\s-]/g, ''))) {
     errors.phone = 'Error: enter a complete Ghana phone number.';
   }
-  if (!values.message || values.message.length > 400) {
+  if (values.message && values.message.length > 400) {
     errors.message = 'Use up to 400 characters.';
   }
 

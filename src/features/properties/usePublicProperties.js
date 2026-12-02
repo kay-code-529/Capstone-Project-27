@@ -4,8 +4,8 @@ import { apiFetch } from '../../api/client.js';
 const FEATURED_PATH = '/api/properties?verification=inspected&sort=trust_desc&pageSize=12';
 const FEATURED_COUNT = 3;
 
-// The list endpoint has no status filter, and an inspected listing can still be
-// rejected by an admin, so only verified records are featured.
+// The list endpoint only returns verified records; keep the status filter as
+// defense in depth so a future API change cannot leak unverified homes.
 function toFeatured(page) {
   const rows = page?.data ?? [];
   return {

@@ -38,6 +38,13 @@ function apiProperty(n, overrides = {}) {
 const PAGE_ONE = {
   data: [apiProperty(1), apiProperty(2)],
   pagination: { page: 1, pageSize: 12, totalItems: 14, totalPages: 2 },
+  facets: {
+    areas: [
+      { value: 'East Legon', count: 9 },
+      { value: 'Madina / Zongo Junction', count: 5 },
+    ],
+    types: { 'Apartment / Flat': 14 },
+  },
 };
 
 let listResponse;
@@ -130,6 +137,7 @@ test('zero results render an actionable empty state', async () => {
       jsonResponse(200, {
         data: [],
         pagination: { page: 1, pageSize: 12, totalItems: 0, totalPages: 0 },
+        facets: { areas: [], types: {} },
       }),
     );
   renderBrowse('/browse?maxPrice=1');
@@ -173,4 +181,41 @@ test('sort control sends the API sort value', async () => {
 
   await userEvent.selectOptions(screen.getByLabelText(/sort by/i), 'priceAsc');
   await waitFor(() => expect(lastPropertiesCall().searchParams.get('sort')).toBe('price_asc'));
+});
+
+test('filter facet options come from the API facets, not only the current page', async () => {
+  renderBrowse();
+  await screen.findByText('API Residence 1');
+
+  expect(screen.getByRole('option', { name: /madina \/ zongo junction \(5\)/i })).toBeInTheDocument();
+  expect(screen.getByRole('option', { name: /apartment \/ flat \(14\)/i })).toBeInTheDocument();
+});
+
+test('an out-of-range page is corrected to the last available page', async () => {
+  renderBrowse('/browse?page=5');
+  await screen.findByText('API Residence 1');
+
+  await waitFor(() => expect(screen.getByTestId('route')).toHaveTextContent('page=2'));
+  expect(lastPropertiesCall().searchParams.get('page')).toBe('2');
+});
+
+test('the empty-state budget action clears price filters instead of forcing an invalid range', async () => {
+  listResponse = () =>
+    Promise.resolve(
+      jsonResponse(200, {
+        data: [],
+        pagination: { page: 1, pageSize: 12, totalItems: 0, totalPages: 0 },
+        facets: { areas: [], types: {} },
+      }),
+    );
+  renderBrowse('/browse?minPrice=7000&maxPrice=8000');
+  await screen.findByRole('heading', { name: /no homes match yet/i });
+
+  listResponse = () => Promise.resolve(jsonResponse(200, PAGE_ONE));
+  await userEvent.click(screen.getByRole('button', { name: /increase your budget range/i }));
+
+  await waitFor(() =>
+    expect(screen.getByTestId('route')).not.toHaveTextContent(/minPrice|maxPrice/),
+  );
+  expect(lastPropertiesCall().searchParams.get('maxPrice')).toBeNull();
 });
