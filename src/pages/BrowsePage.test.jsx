@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { Link, MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { AppProviders } from '../../tests/AppProviders.jsx';
 import BrowsePage from './BrowsePage.jsx';
@@ -218,4 +218,25 @@ test('the empty-state budget action clears price filters instead of forcing an i
     expect(screen.getByTestId('route')).not.toHaveTextContent(/minPrice|maxPrice/),
   );
   expect(lastPropertiesCall().searchParams.get('maxPrice')).toBeNull();
+});
+
+test('a page link is not corrected using the previous query pagination', async () => {
+  const onePage = { ...PAGE_ONE, pagination: { page: 1, pageSize: 12, totalItems: 2, totalPages: 1 } };
+  listResponse = (target) =>
+    Promise.resolve(jsonResponse(200, target.includes('area=') ? onePage : PAGE_ONE));
+  render(
+    <MemoryRouter initialEntries={['/browse?area=East+Legon']}>
+      <AppProviders>
+        <BrowsePage />
+        <Link to="/browse?page=2">All listings, page 2</Link>
+        <LocationProbe />
+      </AppProviders>
+    </MemoryRouter>,
+  );
+  await screen.findByText(/showing 2 rentals/i);
+
+  await userEvent.click(screen.getByRole('link', { name: 'All listings, page 2' }));
+
+  expect(await screen.findByText(/showing 14 rentals/i)).toBeInTheDocument();
+  expect(screen.getByTestId('route')).toHaveTextContent('/browse?page=2');
 });

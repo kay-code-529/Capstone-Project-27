@@ -68,7 +68,7 @@ export default function BrowsePage() {
   const filters = filtersFromParams(searchParams);
   const sort = searchParams.get('sort') || 'recommended';
   const page = pageFromParams(searchParams);
-  const { data: results, pagination, facets, isLoading, isFetching, isError, error, refetch } = useProperties({
+  const { data: results, pagination, facets, isLoading, isFetching, isPlaceholderData, isError, error, refetch } = useProperties({
     filters,
     sort,
     page,
@@ -80,7 +80,8 @@ export default function BrowsePage() {
 
   const totalItems = pagination?.totalItems ?? 0;
   const totalPages = pagination?.totalPages ?? 0;
-  const pageOutOfRange = totalPages > 0 && page > totalPages;
+  // Placeholder pagination belongs to the previous query, so it cannot judge this page.
+  const pageOutOfRange = !isPlaceholderData && totalPages > 0 && page > totalPages;
   const displayPage = pageOutOfRange ? totalPages : page;
 
   useEffect(() => {
