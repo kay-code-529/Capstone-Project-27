@@ -1,12 +1,12 @@
 .walkthrough-player__screen {
-  background: linear-gradient(160deg, #00152f 0%, #12325e 100%);
+  background: var(--navy);
   color: #fff;
-  border-radius: 10px;
-  padding: 2rem;
-  min-height: 220px;
+  border-radius: var(--radius-card);
+  padding: clamp(1.25rem, 4vw, 2.5rem);
+  min-height: clamp(280px, 40vw, 420px);
   display: grid;
-  gap: 0.5rem;
-  align-content: center;
+  grid-template-rows: auto 1fr auto auto;
+  gap: 0.75rem;
 }
 
 .walkthrough-player__screen h3,
@@ -20,6 +20,17 @@
   font-size: 0.75rem;
   font-weight: 600;
 }
+
+.walkthrough-player__scene { display: grid; gap: 1rem; align-content: center; justify-items: start; }
+.walkthrough-player__scene h3 { font-size: clamp(1.4rem, 4vw, var(--text-3xl)); }
+.walkthrough-player__icon { color: #7fb4f5; }
+.walkthrough-player__count { font-size: 0.85rem; }
+.walkthrough-player__progress { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; }
+.walkthrough-player__progress span { height: 4px; border-radius: 2px; background: #29476e; }
+.walkthrough-player__progress .is-done { background: #7fb4f5; }
+.walkthrough-player__transcript { margin-top: 1rem; }
+.walkthrough-player__transcript summary { cursor: pointer; font-weight: 600; padding-block: 0.6rem; }
+.walkthrough-player__transcript li { margin-bottom: 0.5rem; color: var(--text-secondary); }
 
 .walkthrough-player__controls { margin-top: 1rem; }
 .walkthrough-player__caption { margin: 1rem 0 0; color: var(--text-secondary); }
@@ -39,7 +50,10 @@
 .media-placeholder p { margin: 0; }
 .media-placeholder--map { min-height: 220px; color: var(--navy); }
 
+@keyframes walkthrough-scene { from { opacity: 0; transform: translateY(12px); } }
+
 @media (prefers-reduced-motion: no-preference) {
+  .walkthrough-player__scene { animation: walkthrough-scene var(--motion-expressive) var(--ease-standard); }
   .property-card,
   .card,
   .btn { transition: transform 180ms ease, box-shadow 180ms ease, background-color 180ms ease, color 180ms ease; }

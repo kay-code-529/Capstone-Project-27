@@ -5,7 +5,10 @@ import Card from '../ui/Card.jsx';
 import { calculateTrustScore, formatRent } from '../../utils/propertyUtils.js';
 
 export default function PropertyCard({ property, onSave, isSaved = false }) {
-  const { score, riskBand } = calculateTrustScore(property);
+  // API listings carry the server's trust report; demo records are scored here.
+  const { score, riskBand } = property.trust
+    ? { score: property.trust.score, riskBand: property.trust.band.toLowerCase() }
+    : calculateTrustScore(property);
   const bandLabel = `${riskBand.charAt(0).toUpperCase()}${riskBand.slice(1)} risk`;
   const advanceText = property.advanceMonths > 6
     ? `${property.advanceMonths} months advance requested (demo policy exceeded)`
