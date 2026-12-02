@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -39,6 +39,13 @@ function renderAuth(ui, { client = makeClient(), initialEntries = ['/'] } = {}) 
       </MemoryRouter>
     </QueryClientProvider>,
   );
+}
+
+async function flushAsyncWork() {
+  await act(async () => {
+    await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
 }
 
 function SessionProbe() {
@@ -206,8 +213,9 @@ test('a delayed unauthenticated /me cannot overwrite a successful login', async 
     return Promise.reject(new Error(`Unexpected request ${url}`));
   });
   vi.stubGlobal('fetch', fetchMock);
+  const client = makeClient();
 
-  renderAuth(<SessionProbe />);
+  renderAuth(<SessionProbe />, { client });
   expect(screen.getByTestId('status')).toHaveTextContent('loading');
 
   await userEvent.click(screen.getByRole('button', { name: /log in/i }));
@@ -218,7 +226,12 @@ test('a delayed unauthenticated /me cannot overwrite a successful login', async 
       error: { code: 'UNAUTHENTICATED', message: 'Authentication required.', details: null },
     }),
   );
-  await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('authenticated'));
+  await flushAsyncWork();
+  expect(client.getQueryData(['auth', 'session'])).toMatchObject({
+    email: 'admin@example.com',
+    role: 'admin',
+  });
+  expect(screen.getByTestId('status')).toHaveTextContent('authenticated');
   expect(screen.getByTestId('user')).toHaveTextContent('admin@example.com:admin');
 });
 
@@ -245,7 +258,8 @@ test('a delayed authenticated /me cannot restore the user after logout', async (
   await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('anonymous'));
 
   resolveMe(jsonResponse(200, { user: ADMIN_USER }));
-  await waitFor(() => expect(screen.getByTestId('auth-error')).toHaveTextContent('none'));
+  await flushAsyncWork();
+  expect(screen.getByTestId('auth-error')).toHaveTextContent('none');
   expect(screen.getByTestId('status')).toHaveTextContent('anonymous');
   expect(screen.getByTestId('user')).toHaveTextContent('none');
 });

@@ -73,6 +73,16 @@
 .skeleton__line { display: block; height: 14px; border-radius: 6px; background: linear-gradient(90deg, #e8edf5 25%, #f5f7fb 50%, #e8edf5 75%); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
 @keyframes shimmer { to { background-position: -200% 0; } }
 
+.inline-alert {
+  margin: 0 0 0.75rem;
+  padding: 0.65rem 0.9rem;
+  border: 1px solid var(--danger-border);
+  border-radius: 6px;
+  background: var(--danger-surface);
+  color: var(--danger-text);
+  font-size: 0.85rem;
+}
+
 /* Public shell */
 .skip-link { position: absolute; left: -9999px; top: 0; background: var(--navy); color: #fff; padding: 0.6rem 1rem; z-index: var(--z-tooltip); }
 .skip-link:focus { left: 1rem; top: 1rem; }

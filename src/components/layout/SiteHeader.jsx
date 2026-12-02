@@ -11,7 +11,7 @@ const DASHBOARD_PATH = {
 };
 
 export default function SiteHeader() {
-  const { session, signOut } = useAuth();
+  const { session, signOut, logoutError } = useAuth();
   const [open, setOpen] = useState(false);
 
   const closeMenu = () => setOpen(false);
@@ -50,6 +50,11 @@ export default function SiteHeader() {
           )}
         </nav>
       </div>
+      {logoutError && (
+        <div className="container">
+          <p className="inline-alert" role="alert">{logoutError}</p>
+        </div>
+      )}
     </header>
   );
 }

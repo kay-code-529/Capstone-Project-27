@@ -1,5 +1,4 @@
 export const STATE_KEY = 'rentsafe.demo.v1';
-export const SESSION_KEY = 'rentsafe.session.v1';
 
 function hasStorage() {
   return typeof window !== 'undefined' && !!window.localStorage;
@@ -43,16 +42,4 @@ export function saveState(state) {
 
 export function resetState() {
   remove(STATE_KEY);
-}
-
-export function loadSession() {
-  return read(SESSION_KEY);
-}
-
-export function saveSession(session) {
-  write(SESSION_KEY, session);
-}
-
-export function resetSession() {
-  remove(SESSION_KEY);
 }
