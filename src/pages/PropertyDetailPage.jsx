@@ -4,6 +4,8 @@ import { ArrowLeft, Clock, Heart, MapPin, ShieldCheck, Star } from 'lucide-react
 import Badge from '../components/ui/Badge.jsx';
 import Button from '../components/ui/Button.jsx';
 import Card from '../components/ui/Card.jsx';
+import ErrorState from '../components/ui/ErrorState.jsx';
+import Skeleton from '../components/ui/Skeleton.jsx';
 import StatusPill from '../components/ui/StatusPill.jsx';
 import PropertyGallery from '../components/properties/PropertyGallery.jsx';
 import TrustReport from '../components/properties/TrustReport.jsx';
@@ -11,22 +13,66 @@ import VerificationTimeline from '../components/properties/VerificationTimeline.
 import ViewingRequestModal from '../components/properties/ViewingRequestModal.jsx';
 import PropertyVideoTour from '../components/media/PropertyVideoTour.jsx';
 import AreaMap from '../components/media/AreaMap.jsx';
+import { usePropertyDetail } from '../features/properties/usePropertyDetail.js';
 import { useAppData } from '../state/AppDataProvider.jsx';
 import A from '../state/actions.js';
 import { formatRent, getAdvanceTotal } from '../utils/propertyUtils.js';
 
+function normaliseAmenities(value) {
+  if (Array.isArray(value)) return value;
+  if (typeof value !== 'string') return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function normaliseFeedback(property) {
+  if (Array.isArray(property.feedback) && property.feedback.length > 0) return property.feedback;
+  return (property.reviews ?? []).map((review) => ({
+    author: review.authorLabel || 'Verified tenant',
+    quote: review.body,
+  }));
+}
+
 export default function PropertyDetailPage() {
   const { id } = useParams();
+  const { data: property, isLoading, isError, error, notFound, refetch } = usePropertyDetail(id);
   const { state, dispatch } = useAppData();
   const [modalOpen, setModalOpen] = useState(false);
-  const property = state.properties.find((item) => item.id === id);
 
-  if (!property) {
+  if (!id || notFound) {
     return (
       <div className="container section stack">
         <h1>Listing not found</h1>
-        <p>This sample property is not in the demonstration dataset.</p>
+        <p>This listing is not available in the RentSafe demonstration dataset.</p>
         <Link className="btn btn--primary" to="/browse">Back to listings</Link>
+      </div>
+    );
+  }
+
+  if (isLoading) {
+    return (
+      <div className="container detail-page section stack">
+        <nav className="breadcrumb" aria-label="Breadcrumb">
+          <Link to="/browse"><ArrowLeft size={15} aria-hidden="true" /> Back to listings</Link>
+        </nav>
+        <Skeleton lines={8} label="Loading property details" />
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="container section stack">
+        <ErrorState
+          title="Property details could not be loaded"
+          body={error?.message || 'Check your connection and try again.'}
+          retry={<Button variant="secondary" onClick={() => refetch()}>Try again</Button>}
+        />
+        <Link className="btn btn--secondary" to="/browse">Back to listings</Link>
       </div>
     );
   }
@@ -35,8 +81,12 @@ export default function PropertyDetailPage() {
   const total = getAdvanceTotal(property);
   const withinPolicy = property.advanceMonths <= 6;
   const landlord = property.landlord || {};
+  const amenities = normaliseAmenities(property.amenities);
+  const feedback = normaliseFeedback(property);
   const demoNotes = [];
-  if (String(property.description || '').toLowerCase().includes('shared meter')) demoNotes.push('Shared meter noted in demo record — confirm meter details during inspection.');
+  if (String(property.description || '').toLowerCase().includes('shared meter')) {
+    demoNotes.push('Shared meter noted in demo record — confirm meter details during inspection.');
+  }
 
   return (
     <div className="container detail-page section stack">
@@ -59,7 +109,9 @@ export default function PropertyDetailPage() {
           <StatusPill status={property.status} />
         </div>
         <h1>{property.title}</h1>
-        <p className="detail-header__location"><MapPin size={16} aria-hidden="true" /> {property.addressLabel}, {property.city}, {property.region}</p>
+        <p className="detail-header__location">
+          <MapPin size={16} aria-hidden="true" /> {property.addressLabel}, {property.city}, {property.region}
+        </p>
         <p className="detail-header__advance">
           {property.advanceMonths} months advance requested ({formatRent(total)} total)
         </p>
@@ -90,14 +142,18 @@ export default function PropertyDetailPage() {
 
           <Card as="section" className="detail-section">
             <h2>AUDITED AMENITIES &amp; INFRASTRUCTURE</h2>
-            <ul className="amenity-list">
-              {property.amenities.map((amenity) => (
-                <li key={amenity.label}>
-                  <strong>{amenity.label}</strong>
-                  <span>{amenity.detail}</span>
-                </li>
-              ))}
-            </ul>
+            {amenities.length > 0 ? (
+              <ul className="amenity-list">
+                {amenities.map((amenity, index) => (
+                  <li key={`${amenity.label}-${index}`}>
+                    <strong>{amenity.label}</strong>
+                    <span>{amenity.detail}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>No audited amenities have been recorded for this sample listing yet.</p>
+            )}
           </Card>
 
           <Card as="section" className="detail-section landlord-panel">
@@ -105,17 +161,28 @@ export default function PropertyDetailPage() {
             <strong className="landlord-panel__name">{landlord.name}</strong>
             <p className="cluster">
               <span>{landlord.idChecked ? 'Verified in-person · ID checked' : 'ID unverified'}</span>
-              {Number(landlord.rating) > 0 && <span><Star size={14} aria-hidden="true" /> {landlord.rating} ({landlord.reviews} reviews)</span>}
+              {Number(landlord.rating) > 0 && (
+                <span>
+                  <Star size={14} aria-hidden="true" /> {landlord.rating} ({landlord.reviewCount ?? landlord.reviews ?? 0} reviews)
+                </span>
+              )}
             </p>
-            <p>Member since {landlord.memberSince}</p>
-            <p className="cluster"><Clock size={14} aria-hidden="true" /> {landlord.responseTime}</p>
+            {landlord.memberSince && <p>Member since {landlord.memberSince}</p>}
+            {landlord.responseTime && (
+              <p className="cluster"><Clock size={14} aria-hidden="true" /> {landlord.responseTime}</p>
+            )}
           </Card>
 
-          {Array.isArray(property.feedback) && property.feedback.length > 0 && (
+          {feedback.length > 0 && (
             <Card as="section" className="detail-section">
               <h2>TENANT VERIFICATION FEEDBACK</h2>
               <ul>
-                {property.feedback.map((item) => <li key={item.author}><blockquote>“{item.quote}”</blockquote><span>— {item.author}, tenant</span></li>)}
+                {feedback.map((item, index) => (
+                  <li key={`${item.author}-${index}`}>
+                    <blockquote>“{item.quote}”</blockquote>
+                    <span>— {item.author}, tenant</span>
+                  </li>
+                ))}
               </ul>
             </Card>
           )}

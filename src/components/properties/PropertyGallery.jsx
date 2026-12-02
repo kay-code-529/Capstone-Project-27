@@ -2,10 +2,18 @@ import { useState } from 'react';
 import { PlayCircle } from 'lucide-react';
 import Modal from '../ui/Modal.jsx';
 
+const PLACEHOLDER = [{ src: '/assets/property-placeholder.svg', alt: 'Property images are not yet available.' }];
+
+function toImages(property) {
+  if (property.images?.length) return property.images;
+  const media = (property.media ?? [])
+    .filter((item) => item.kind === 'photo' && item.url)
+    .map((item) => ({ src: item.url, alt: item.altText || `${property.title} photo` }));
+  return media.length ? media : PLACEHOLDER;
+}
+
 export default function PropertyGallery({ property }) {
-  const images = property.images?.length
-    ? property.images
-    : [{ src: '/assets/property-placeholder.svg', alt: 'Property images are not yet available.' }];
+  const images = toImages(property);
   const [active, setActive] = useState(0);
   const [fullView, setFullView] = useState(false);
   const current = images[Math.min(active, images.length - 1)];

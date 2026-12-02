@@ -1,11 +1,12 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
-import { afterEach, beforeEach, vi } from 'vitest';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { AppProviders } from '../../tests/AppProviders.jsx';
-import { useAppData } from '../state/AppDataProvider.jsx';
 import { useAuth } from '../state/AuthProvider.jsx';
 import PropertyDetailPage from './PropertyDetailPage.jsx';
+
+const PROPERTY_ID = '00000000-0000-4000-a000-000000000001';
 
 function localDate(daysFromNow) {
   const date = new Date();
@@ -21,119 +22,228 @@ function jsonResponse(status, payload) {
   };
 }
 
-function stubSession(user = null) {
-  const fetchMock = vi.fn((url) => {
-    if (url === '/api/auth/me') {
-      return Promise.resolve(
-        user
-          ? jsonResponse(200, { user })
-          : jsonResponse(401, {
-              error: { code: 'UNAUTHENTICATED', message: 'Authentication required.', details: null },
-            }),
-      );
-    }
-    return Promise.reject(new Error(`Unexpected request ${url}`));
+const DETAIL = {
+  id: PROPERTY_ID,
+  reference: 'RS-2894',
+  title: 'API Verified Apartment',
+  type: 'Apartment / Flat',
+  area: 'East Legon',
+  city: 'Accra',
+  region: 'Greater Accra',
+  addressLabel: 'Ambassadorial Enclave, East Legon',
+  description: 'A sample verified apartment used for the API-backed detail test.',
+  amenities: [
+    { label: 'Prepaid ECG Meter', detail: 'Dedicated unit' },
+    { label: 'Constant Water', detail: 'Tanks and booster pump' },
+  ],
+  monthlyRent: 3200,
+  bedrooms: 2,
+  bathrooms: 2,
+  advanceMonths: 6,
+  status: 'verified',
+  submittedAt: '2026-11-03T00:00:00.000Z',
+  inspectedAt: '2026-11-06T00:00:00.000Z',
+  verifiedAt: '2026-11-09T00:00:00.000Z',
+  landlord: { name: 'K. Mensah', idChecked: true, rating: 4.9, reviewCount: 14 },
+  duplicateFlag: false,
+  priceOutlier: false,
+  trust: {
+    score: 65,
+    band: 'Medium',
+    factors: [
+      {
+        label: 'Advance policy',
+        deduction: 30,
+        detail: '12 months requested, above the 6-month demonstration policy',
+      },
+      {
+        label: 'Utilities',
+        deduction: 10,
+        detail: 'Utilities not yet confirmed',
+      },
+    ],
+  },
+  media: [],
+  reviews: [
+    {
+      id: 'review-1',
+      authorLabel: 'Ama',
+      rating: 5,
+      body: 'The inspection record matched the property.',
+      status: 'published',
+      createdAt: '2026-11-10T00:00:00.000Z',
+    },
+  ],
+};
+
+let detailResponse;
+let postResponse;
+let authUser;
+let fetchMock;
+
+function unauthorised() {
+  return jsonResponse(401, {
+    error: { code: 'UNAUTHENTICATED', message: 'Authentication required.', details: null },
   });
-  vi.stubGlobal('fetch', fetchMock);
-  return fetchMock;
 }
 
-function RequestCount() {
-  const { state } = useAppData();
-  return <span data-testid="request-count">{state.viewingRequests.length}</span>;
-}
+beforeEach(() => {
+  detailResponse = () => Promise.resolve(jsonResponse(200, DETAIL));
+  postResponse = () => Promise.resolve(jsonResponse(201, { id: 'viewing-1', status: 'pending' }));
+  authUser = null;
+  fetchMock = vi.fn((url, options = {}) => {
+    const target = String(url);
+    if (target === '/api/auth/me') {
+      return Promise.resolve(
+        authUser
+          ? jsonResponse(200, { user: authUser })
+          : unauthorised(),
+      );
+    }
+    if (target === '/api/viewing-requests' && options.method === 'POST') {
+      return postResponse(options);
+    }
+    if (target.startsWith('/api/properties/')) return detailResponse(target);
+    return Promise.reject(new Error(`Unexpected request ${target}`));
+  });
+  vi.stubGlobal('fetch', fetchMock);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  document.cookie = 'XSRF-TOKEN=; Max-Age=0; path=/';
+});
 
 function AuthStatus() {
   const { status } = useAuth();
   return <span data-testid="auth-status">{status}</span>;
 }
 
-beforeEach(() => {
-  stubSession();
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
-
-function RouteProbe() {
-  const { id } = useParams();
-  return <span data-testid="route-id">{id}</span>;
-}
-
-function renderDetail() {
+function renderDetail(id = PROPERTY_ID) {
   return render(
-    <MemoryRouter initialEntries={['/property/RS-2894']}>
+    <MemoryRouter initialEntries={[`/property/${id}`]}>
       <AppProviders>
-        <RequestCount />
+        <AuthStatus />
         <Routes>
-          <Route path="/property/:id" element={<><RouteProbe /><PropertyDetailPage /></>} />
+          <Route path="/property/:id" element={<PropertyDetailPage />} />
         </Routes>
       </AppProviders>
     </MemoryRouter>,
   );
 }
 
-test('renders verification timeline, trust score and disclaimer', () => {
+function postCalls() {
+  return fetchMock.mock.calls.filter(
+    ([url, options]) => String(url) === '/api/viewing-requests' && options?.method === 'POST',
+  );
+}
+
+test('renders API property detail, trust deductions with reasons and labelled placeholders', async () => {
   renderDetail();
-  expect(screen.getByTestId('route-id')).toHaveTextContent('RS-2894');
-  expect(screen.getByText(/verification timeline/i)).toBeInTheDocument();
-  expect(screen.getByText(/trust score 100 \/ 100 · low risk/i)).toBeInTheDocument();
-  expect(screen.getByText(/not a guarantee of safety/i)).toBeInTheDocument();
+  expect(screen.getByRole('status', { name: /loading property details/i })).toBeInTheDocument();
+
+  expect(await screen.findByRole('heading', { name: 'API Verified Apartment' })).toBeInTheDocument();
+  expect(screen.getByText(/trust score 65 \/ 100 · medium risk/i)).toBeInTheDocument();
+  expect(screen.getByText(/advance policy −30/i)).toBeInTheDocument();
+  expect(screen.getByText(/12 months requested, above the 6-month demonstration policy/i)).toBeInTheDocument();
+  expect(screen.getByText(/utilities −10/i)).toBeInTheDocument();
+  expect(screen.getByText(/utilities not yet confirmed/i)).toBeInTheDocument();
   expect(screen.getByText(/duplicate listing audit: passed/i)).toBeInTheDocument();
   expect(screen.getByText(/6 months advance requested \(gh₵ 19,200 total\)/i)).toBeInTheDocument();
+  expect(screen.getByText(/verification timeline/i)).toBeInTheDocument();
+  expect(screen.getByRole('img', { name: /video tour: demonstration footage placeholder/i })).toBeInTheDocument();
+  expect(screen.getByText(/sample map placeholder/i)).toBeInTheDocument();
+  expect(screen.getByText(/the inspection record matched the property/i)).toBeInTheDocument();
 });
 
-test('invalid viewing request is not sent and preserves entered values', async () => {
+test('unknown property id shows a not-found state', async () => {
+  detailResponse = () =>
+    Promise.resolve(
+      jsonResponse(404, { error: { code: 'NOT_FOUND', message: 'Property not found.' } }),
+    );
   renderDetail();
-  expect(screen.getByTestId('request-count')).toHaveTextContent('0');
+
+  expect(await screen.findByRole('heading', { name: /listing not found/i })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: /back to listings/i })).toHaveAttribute('href', '/browse');
+});
+
+test('failed detail fetch renders an error state whose retry refetches', async () => {
+  detailResponse = () =>
+    Promise.resolve(
+      jsonResponse(503, {
+        error: { code: 'PROPERTY_UNAVAILABLE', message: 'Property storage is not configured.' },
+      }),
+    );
+  renderDetail();
+
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent(/property details could not be loaded/i);
+  expect(alert).toHaveTextContent(/property storage is not configured/i);
+
+  detailResponse = () => Promise.resolve(jsonResponse(200, DETAIL));
+  await userEvent.click(screen.getByRole('button', { name: /try again/i }));
+  expect(await screen.findByRole('heading', { name: 'API Verified Apartment' })).toBeInTheDocument();
+});
+
+test('viewing modal blocks a past date and phone 024555 without sending', async () => {
+  renderDetail();
+  await screen.findByRole('heading', { name: 'API Verified Apartment' });
+
   await userEvent.click(screen.getByRole('button', { name: /^request viewing$/i }));
   fireEvent.change(screen.getByLabelText(/preferred date/i), { target: { value: '2020-01-01' } });
-  await userEvent.type(screen.getByLabelText(/contact phone/i), '024');
+  await userEvent.type(screen.getByLabelText(/contact phone/i), '024555');
   await userEvent.type(screen.getByLabelText(/message to landlord/i), 'I would like to check the water supply.');
   await userEvent.click(screen.getByRole('button', { name: /send viewing request/i }));
+
   expect(screen.getByText(/the viewing request has not been sent/i)).toBeInTheDocument();
-  expect(screen.getByDisplayValue('024')).toBeInTheDocument();
-  expect(screen.getByTestId('request-count')).toHaveTextContent('0');
+  expect(screen.getByDisplayValue('024555')).toBeInTheDocument();
+  expect(postCalls()).toHaveLength(0);
 });
 
-test('valid viewing request creates one request and confirms', async () => {
+test('anonymous visitors are asked to sign in as a renter instead of sending', async () => {
   renderDetail();
+  await screen.findByRole('heading', { name: 'API Verified Apartment' });
+
   await userEvent.click(screen.getByRole('button', { name: /^request viewing$/i }));
   fireEvent.change(screen.getByLabelText(/preferred date/i), { target: { value: localDate(2) } });
   await userEvent.type(screen.getByLabelText(/contact phone/i), '0245550187');
   await userEvent.type(screen.getByLabelText(/message to landlord/i), 'I would like to check the water supply.');
   await userEvent.click(screen.getByRole('button', { name: /send viewing request/i }));
+
   expect(screen.getByText(/sign in as the renter demo role/i)).toBeInTheDocument();
-  expect(screen.getByTestId('request-count')).toHaveTextContent('0');
+  expect(postCalls()).toHaveLength(0);
 });
 
-test('signed-in renter can create a viewing request', async () => {
-  stubSession({
+test('signed-in renter sends one API viewing request with a CSRF header', async () => {
+  authUser = {
     id: 'renter-1',
     email: 'renter@demo.rentsafe.gh',
     fullName: 'Renter',
     role: 'RENTER',
     status: 'ACTIVE',
-  });
-  render(
-    <MemoryRouter initialEntries={['/property/RS-2894']}>
-      <AppProviders>
-        <Routes>
-          <Route path="/property/:id" element={<PropertyDetailPage />} />
-        </Routes>
-        <AuthStatus />
-        <RequestCount />
-      </AppProviders>
-    </MemoryRouter>,
-  );
+  };
+  document.cookie = 'XSRF-TOKEN=test-token; path=/';
+  renderDetail();
   await waitFor(() => expect(screen.getByTestId('auth-status')).toHaveTextContent('authenticated'));
+  await screen.findByRole('heading', { name: 'API Verified Apartment' });
+
   await userEvent.click(screen.getByRole('button', { name: /^request viewing$/i }));
   fireEvent.change(screen.getByLabelText(/preferred date/i), { target: { value: localDate(2) } });
   await userEvent.type(screen.getByLabelText(/contact phone/i), '0245550187');
   await userEvent.type(screen.getByLabelText(/message to landlord/i), 'I would like to check the water supply.');
   await userEvent.click(screen.getByRole('button', { name: /send viewing request/i }));
-  expect(screen.getByText('Viewing request sent')).toBeInTheDocument();
-  expect(screen.getByTestId('request-count')).toHaveTextContent('1');
+
+  expect(await screen.findByText('Viewing request sent')).toBeInTheDocument();
+  const calls = postCalls();
+  expect(calls).toHaveLength(1);
+  const [, options] = calls[0];
+  expect(options.headers).toMatchObject({ 'X-XSRF-TOKEN': 'test-token' });
+  expect(JSON.parse(options.body)).toEqual({
+    propertyId: PROPERTY_ID,
+    preferredDate: localDate(2),
+    preferredTime: '10:00',
+    phone: '0245550187',
+    message: 'I would like to check the water supply.',
+  });
 });

@@ -8,6 +8,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { ApiError, apiFetch } from '../api/client.js';
+import { csrfHeaders } from '../api/csrf.js';
 
 const SESSION_QUERY_KEY = ['auth', 'session'];
 
@@ -42,26 +43,6 @@ export function toSessionUser(user) {
   }
   if (typeof projected.role === 'string') projected.role = projected.role.toLowerCase();
   return projected;
-}
-
-function readCsrfToken() {
-  if (typeof document === 'undefined' || !document.cookie) return null;
-  const prefix = 'XSRF-TOKEN=';
-  const entry = document.cookie
-    .split(';')
-    .map((part) => part.trim())
-    .find((part) => part.startsWith(prefix));
-  if (!entry) return null;
-  try {
-    return decodeURIComponent(entry.slice(prefix.length));
-  } catch {
-    return entry.slice(prefix.length);
-  }
-}
-
-function csrfHeaders() {
-  const token = readCsrfToken();
-  return token ? { 'X-XSRF-TOKEN': token } : undefined;
 }
 
 function formatAuthError(error) {

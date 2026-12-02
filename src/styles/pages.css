@@ -71,6 +71,11 @@
 .active-chips { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .chip { background: var(--badge); color: var(--navy); border: 1px solid #bcd5f5; border-radius: var(--radius-pill); padding: 0.35rem 0.7rem; font-size: 0.78rem; cursor: pointer; }
 .browse-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+.browse-results { min-width: 0; }
+.browse-results__loading { display: grid; gap: 1rem; }
+.property-card--skeleton { min-height: 280px; align-content: start; }
+.browse-pagination { justify-content: center; padding-block: 0.5rem; }
+.browse-pagination span { color: var(--text-secondary); font-size: 0.85rem; }
 .empty-state { background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius-card); padding: 2.5rem 1.5rem; display: grid; gap: 1rem; justify-items: center; text-align: center; }
 .empty-state h2 { margin: 0; }
 

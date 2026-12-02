@@ -3,7 +3,9 @@ import { getVerificationSteps } from '../../utils/propertyUtils.js';
 
 function formatDate(value) {
   if (!value) return 'Pending';
-  return new Date(`${value}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Pending';
+  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 export default function VerificationTimeline({ property }) {

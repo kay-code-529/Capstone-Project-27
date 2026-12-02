@@ -56,16 +56,13 @@ function FeaturedRentals() {
       <p className="featured-section__count">{data.totalInspected} inspected sample listings</p>
       <div className="grid-3">
         {data.featured.map((property) => {
-          // Property detail and saved homes still use demo references until
-          // Tasks 10 and 11 move them to API ids.
-          const id = property.reference ?? property.id;
-          const isSaved = state.savedPropertyIds.includes(id);
+          const isSaved = state.savedPropertyIds.includes(property.id);
           return (
             <PropertyCard
               key={property.id}
-              property={{ ...property, id }}
+              property={property}
               isSaved={isSaved}
-              onSave={() => dispatch({ type: isSaved ? A['PROPERTY/UNSAVE'] : A['PROPERTY/SAVE'], id })}
+              onSave={() => dispatch({ type: isSaved ? A['PROPERTY/UNSAVE'] : A['PROPERTY/SAVE'], id: property.id })}
             />
           );
         })}

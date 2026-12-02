@@ -8,7 +8,7 @@ const BEDROOM_OPTIONS = [
   ['1', '1 Bed'],
   ['2', '2 Beds'],
   ['3', '3 Beds'],
-  ['4+', '4+ Beds'],
+  ['4', '4 Beds'],
 ];
 
 const VERIFICATION_OPTIONS = [

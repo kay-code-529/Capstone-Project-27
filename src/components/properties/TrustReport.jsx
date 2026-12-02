@@ -3,12 +3,20 @@ import { calculateTrustScore, formatRent } from '../../utils/propertyUtils.js';
 
 function formatDate(value) {
   if (!value) return 'not yet completed';
-  return new Date(`${value}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'not yet completed';
+  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 }
 
 export default function TrustReport({ property }) {
-  const { score, riskBand, factors } = calculateTrustScore(property);
-  const bandLabel = `${riskBand.charAt(0).toUpperCase()}${riskBand.slice(1)} risk`;
+  // API detail responses carry the server's recorded report. Demo records are
+  // scored locally with the same shared formula.
+  const fallback = calculateTrustScore(property);
+  const trust = property.trust ?? { score: fallback.score, band: fallback.riskBand, factors: fallback.factors };
+  const score = trust.score;
+  const band = String(trust.band ?? 'Low');
+  const bandLabel = `${band.charAt(0).toUpperCase()}${band.slice(1).toLowerCase()} risk`;
+  const factors = Array.isArray(trust.factors) ? trust.factors : [];
   const withinPolicy = property.advanceMonths <= 6;
 
   const auditFactors = [
@@ -54,8 +62,8 @@ export default function TrustReport({ property }) {
       <h3>Deductions in this sample record</h3>
       {factors.length > 0 ? (
         <ul className="trust-report__deductions">
-          {factors.map((factor) => (
-            <li key={factor.label}>
+          {factors.map((factor, index) => (
+            <li key={`${factor.label}-${index}`}>
               <strong>{factor.label} −{factor.deduction}</strong>
               <span>{factor.detail}</span>
             </li>

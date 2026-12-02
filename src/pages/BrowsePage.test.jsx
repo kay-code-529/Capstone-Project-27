@@ -1,59 +1,176 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { AppProviders } from '../../tests/AppProviders.jsx';
 import BrowsePage from './BrowsePage.jsx';
+
+function jsonResponse(status, payload) {
+  return { ok: status >= 200 && status < 300, status, json: async () => payload };
+}
+
+function unauthorised() {
+  return jsonResponse(401, {
+    error: { code: 'UNAUTHENTICATED', message: 'Authentication required.', details: null },
+  });
+}
+
+function apiProperty(n, overrides = {}) {
+  return {
+    id: `00000000-0000-4000-a000-00000000000${n}`,
+    reference: `RS-300${n}`,
+    title: `API Residence ${n}`,
+    type: 'Apartment / Flat',
+    area: 'East Legon',
+    city: 'Accra',
+    monthlyRent: 3200 + n * 100,
+    bedrooms: 2,
+    bathrooms: 1,
+    advanceMonths: 6,
+    status: 'verified',
+    inspectedAt: '2026-11-06T00:00:00.000Z',
+    landlord: { name: 'K. Mensah', idChecked: true, rating: 4.9, reviewCount: 14 },
+    trust: { score: 91, band: 'Low', factors: [] },
+    ...overrides,
+  };
+}
+
+const PAGE_ONE = {
+  data: [apiProperty(1), apiProperty(2)],
+  pagination: { page: 1, pageSize: 12, totalItems: 14, totalPages: 2 },
+};
+
+let listResponse;
+let fetchMock;
+
+beforeEach(() => {
+  listResponse = () => Promise.resolve(jsonResponse(200, PAGE_ONE));
+  fetchMock = vi.fn((url) => {
+    const target = String(url);
+    if (target === '/api/auth/me') return Promise.resolve(unauthorised());
+    if (target.startsWith('/api/properties')) return listResponse(target);
+    return Promise.reject(new Error(`Unexpected request ${target}`));
+  });
+  vi.stubGlobal('fetch', fetchMock);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+function LocationProbe() {
+  const location = useLocation();
+  return <span data-testid="route">{location.pathname + location.search}</span>;
+}
 
 function renderBrowse(route = '/browse') {
   return render(
     <MemoryRouter initialEntries={[route]}>
       <AppProviders>
         <BrowsePage />
+        <LocationProbe />
       </AppProviders>
     </MemoryRouter>,
   );
 }
 
-function rentValues() {
-  return screen.getAllByTestId('card-rent').map((node) => Number(node.textContent.replace(/[^\d]/g, '')));
+function lastPropertiesCall() {
+  const calls = fetchMock.mock.calls
+    .map(([url]) => String(url))
+    .filter((url) => url.startsWith('/api/properties'));
+  return new URL(`http://localhost${calls[calls.length - 1]}`);
 }
 
-test('shows seeded rentals and filter controls', () => {
+test('shows a skeleton, then API rentals and filter controls', async () => {
   renderBrowse();
+  expect(screen.getByRole('status', { name: /loading rental listings/i })).toBeInTheDocument();
+  expect(await screen.findByText('API Residence 1')).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: /rental listings in greater accra/i })).toBeInTheDocument();
-  expect(screen.getByText(/showing \d+ rentals/i)).toBeInTheDocument();
+  expect(screen.getByText(/showing 14 rentals/i)).toBeInTheDocument();
+  expect(screen.getByText(/showing 1 - 12 of 14 rentals/i)).toBeInTheDocument();
   expect(screen.getByLabelText(/property type/i)).toBeInTheDocument();
   expect(screen.getByLabelText(/area \/ neighborhood/i)).toBeInTheDocument();
   expect(screen.getByLabelText(/sort by/i)).toBeInTheDocument();
+  expect(screen.queryByRole('status', { name: /loading rental listings/i })).not.toBeInTheDocument();
 });
 
-test('changing a filter updates visible results', async () => {
-  renderBrowse();
-  expect(rentValues().length).toBeGreaterThan(0);
-  await userEvent.selectOptions(screen.getByLabelText(/property type/i), 'Apartment / Flat');
-  expect(rentValues().length).toBeGreaterThan(0);
-  expect(screen.getAllByText(/apartment \/ flat/i).length).toBeGreaterThan(0);
+test('URL filters map to API query parameters', async () => {
+  renderBrowse('/browse?area=East+Legon&type=Apartment+%2F+Flat&maxPrice=4000&bedrooms=2&verification=idChecked&maxRisk=mediumLow&sort=trustDesc&page=2');
+  await screen.findByText('API Residence 1');
+
+  const call = lastPropertiesCall();
+  expect(call.searchParams.get('area')).toBe('East Legon');
+  expect(call.searchParams.get('type')).toBe('Apartment / Flat');
+  expect(call.searchParams.get('maxPrice')).toBe('4000');
+  expect(call.searchParams.get('bedrooms')).toBe('2');
+  expect(call.searchParams.get('verification')).toBe('id_checked');
+  expect(call.searchParams.get('maxRisk')).toBe('medium');
+  expect(call.searchParams.get('sort')).toBe('trust_desc');
+  expect(call.searchParams.get('page')).toBe('2');
 });
 
-test('home search deep-link initialises the filters', () => {
-  renderBrowse('/browse?area=East+Legon&type=Apartment+%2F+Flat&maxPrice=4000');
-  expect(screen.getByLabelText(/area \/ neighborhood/i)).toHaveValue('East Legon');
-  expect(screen.getByLabelText(/property type/i)).toHaveValue('Apartment / Flat');
-  expect(screen.getByLabelText(/maximum price/i)).toHaveValue(4000);
+test('changing a filter updates the URL, resets the page and refetches', async () => {
+  renderBrowse('/browse?page=2');
+  await screen.findByText('API Residence 1');
+
+  await userEvent.selectOptions(screen.getByLabelText(/property type/i), 'Self-Contained House');
+
+  await waitFor(() => {
+    expect(screen.getByTestId('route')).toHaveTextContent('type=Self-Contained+House');
+  });
+  expect(screen.getByTestId('route')).not.toHaveTextContent('page=2');
+  await waitFor(() => {
+    expect(lastPropertiesCall().searchParams.get('type')).toBe('Self-Contained House');
+  });
 });
 
-test('shows an actionable empty state when nothing matches', async () => {
+test('zero results render an actionable empty state', async () => {
+  listResponse = () =>
+    Promise.resolve(
+      jsonResponse(200, {
+        data: [],
+        pagination: { page: 1, pageSize: 12, totalItems: 0, totalPages: 0 },
+      }),
+    );
   renderBrowse('/browse?maxPrice=1');
-  expect(screen.getByRole('heading', { name: /no homes match yet/i })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: /no homes match yet/i })).toBeInTheDocument();
+
+  listResponse = () => Promise.resolve(jsonResponse(200, PAGE_ONE));
   await userEvent.click(screen.getByRole('button', { name: /clear filters and search/i }));
-  expect(screen.queryByRole('heading', { name: /no homes match yet/i })).not.toBeInTheDocument();
-  expect(rentValues().length).toBeGreaterThan(0);
+  expect(await screen.findByText('API Residence 1')).toBeInTheDocument();
 });
 
-test('sort control changes the card order', async () => {
+test('failed fetch renders an error state whose retry refetches', async () => {
+  listResponse = () =>
+    Promise.resolve(
+      jsonResponse(503, {
+        error: { code: 'PROPERTY_UNAVAILABLE', message: 'Property storage is not configured.' },
+      }),
+    );
   renderBrowse();
+
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent(/rental listings could not be loaded/i);
+  expect(alert).toHaveTextContent(/property storage is not configured/i);
+
+  listResponse = () => Promise.resolve(jsonResponse(200, PAGE_ONE));
+  await userEvent.click(within(alert).getByRole('button', { name: /try again/i }));
+  expect(await screen.findByText('API Residence 1')).toBeInTheDocument();
+});
+
+test('pagination actions change the page query parameter', async () => {
+  renderBrowse();
+  await screen.findByText('API Residence 1');
+
+  await userEvent.click(screen.getByRole('button', { name: /next page/i }));
+  await waitFor(() => expect(screen.getByTestId('route')).toHaveTextContent('page=2'));
+  expect(lastPropertiesCall().searchParams.get('page')).toBe('2');
+});
+
+test('sort control sends the API sort value', async () => {
+  renderBrowse();
+  await screen.findByText('API Residence 1');
+
   await userEvent.selectOptions(screen.getByLabelText(/sort by/i), 'priceAsc');
-  const rents = rentValues();
-  expect(rents.length).toBeGreaterThan(1);
-  expect(rents[0]).toBeLessThanOrEqual(rents[1]);
+  await waitFor(() => expect(lastPropertiesCall().searchParams.get('sort')).toBe('price_asc'));
 });

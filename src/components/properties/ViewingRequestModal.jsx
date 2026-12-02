@@ -2,27 +2,31 @@ import { useEffect, useState } from 'react';
 import Button from '../ui/Button.jsx';
 import Field from '../ui/Field.jsx';
 import Modal from '../ui/Modal.jsx';
-import A from '../../state/actions.js';
-import { useAppData } from '../../state/AppDataProvider.jsx';
 import { useAuth } from '../../state/AuthProvider.jsx';
+import { useViewingRequest } from '../../features/viewingRequests/useViewingRequest.js';
 import { validateViewingRequest } from '../../utils/validation.js';
 
 const EMPTY_VALUES = {
   date: '',
-  time: '10:00 AM – 11:00 AM',
+  time: '10:00',
   message: '',
   phone: '',
 };
 
 const TIME_OPTIONS = [
-  '10:00 AM – 11:00 AM',
-  '2:00 PM – 3:00 PM GMT',
-  '9:00 AM – 10:00 AM',
+  { value: '10:00', label: '10:00 AM – 11:00 AM' },
+  { value: '14:00', label: '2:00 PM – 3:00 PM GMT' },
+  { value: '09:00', label: '9:00 AM – 10:00 AM' },
 ];
 
+function formatSubmitError(error) {
+  if (!error) return 'The viewing request could not be sent. Please try again.';
+  return `${error.code || 'REQUEST_FAILED'} — ${error.message || 'Please try again.'}`;
+}
+
 export default function ViewingRequestModal({ open, onClose, property }) {
-  const { dispatch } = useAppData();
   const { session } = useAuth();
+  const viewingRequest = useViewingRequest();
   const [values, setValues] = useState(EMPTY_VALUES);
   const [errors, setErrors] = useState({});
   const [attempted, setAttempted] = useState(false);
@@ -45,7 +49,7 @@ export default function ViewingRequestModal({ open, onClose, property }) {
     onClose();
   };
 
-  const submit = (event) => {
+  const submit = async (event) => {
     event.preventDefault();
     const result = validateViewingRequest(values);
     setErrors(result.errors);
@@ -61,13 +65,19 @@ export default function ViewingRequestModal({ open, onClose, property }) {
       return;
     }
 
-    dispatch({
-      type: A['REQUEST/CREATE'],
-      actorRole: 'renter',
-      propertyId: property.id,
-      ...values,
-    });
-    setSent(true);
+    try {
+      await viewingRequest.mutateAsync({
+        propertyId: property.id,
+        preferredDate: values.date,
+        preferredTime: values.time,
+        phone: values.phone,
+        message: values.message,
+      });
+      setSent(true);
+    } catch (error) {
+      setErrors({ submit: formatSubmitError(error) });
+      setSent(false);
+    }
   };
 
   return (
@@ -87,8 +97,9 @@ export default function ViewingRequestModal({ open, onClose, property }) {
           {attempted && Object.values(errors).some(Boolean) && (
             <div className="form-alert" role="alert">
               <strong>Check your details</strong>
-              <p>The viewing request has not been sent. Correct the two fields below.</p>
-              <p>Your other details are preserved. Correct the highlighted information, then send the request again.</p>
+              <p>The viewing request has not been sent. Correct the highlighted fields, then send the request again.</p>
+              <p>Your other details are preserved.</p>
+              {errors.submit && <p>{errors.submit}</p>}
             </div>
           )}
 
@@ -98,7 +109,7 @@ export default function ViewingRequestModal({ open, onClose, property }) {
 
           <Field label="Preferred time" htmlFor="viewing-time">
             <select id="viewing-time" value={values.time} onChange={(event) => set('time', event.target.value)}>
-              {TIME_OPTIONS.map((time) => <option key={time}>{time}</option>)}
+              {TIME_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
             </select>
           </Field>
 
@@ -125,7 +136,9 @@ export default function ViewingRequestModal({ open, onClose, property }) {
           </Field>
 
           <p className="form-note">Never share passwords or send a viewing fee.</p>
-          <Button type="submit">Send viewing request</Button>
+          <Button type="submit" loading={viewingRequest.isPending}>
+            {viewingRequest.isPending ? 'Sending viewing request' : 'Send viewing request'}
+          </Button>
         </form>
       )}
     </Modal>
