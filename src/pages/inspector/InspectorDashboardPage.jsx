@@ -17,8 +17,12 @@ export default function InspectorDashboardPage() {
   const claim = useClaimInspection();
 
   return (
-    <DashboardLayout role="inspector" title="Assigned inspections">
-      <p>Field Verification • SAMPLE DATA. Complete all five checks and notes before approval.</p>
+    <DashboardLayout
+      role="inspector"
+      eyebrow="Inspector / Queue"
+      title="Assigned inspections"
+      lead="Complete all five checks and notes before approval."
+    >
 
       <section className="stack" aria-labelledby="assigned-heading">
         <h2 id="assigned-heading">Assigned to me</h2>

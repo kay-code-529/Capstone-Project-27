@@ -45,21 +45,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test('login pre-fills demo credentials for selected role without logging in', async () => {
-  const fetchMock = stubAuthFetch(jsonResponse(200, { user: { id: 'u1', email: 'a@b.gh', role: 'INSPECTOR' } }));
-  renderLogin();
-
-  await userEvent.click(screen.getByRole('button', { name: /inspector/i }));
-  expect(screen.getByLabelText(/email address/i)).toHaveValue('inspector@demo.rensafe.gh');
-  expect(fetchMock.mock.calls.some(([url]) => url === '/api/auth/login')).toBe(false);
-});
-
-test('demo role switcher is labelled as a non-secure credential prefill', () => {
+test('the form starts empty and the password can be shown', async () => {
   stubAuthFetch(jsonResponse(200, { user: null }));
   renderLogin();
 
-  expect(screen.getByText(/non-secure demo only/i)).toBeInTheDocument();
-  expect(screen.getByText(/prefills the form/i)).toBeInTheDocument();
+  expect(screen.getByLabelText(/email address/i)).toHaveValue('');
+  expect(screen.getByLabelText(/^password$/i)).toHaveAttribute('type', 'password');
+  await userEvent.click(screen.getByRole('button', { name: /show characters/i }));
+  expect(screen.getByLabelText(/^password$/i)).toHaveAttribute('type', 'text');
 });
 
 test('login posts credentials and displays the server validation code on the field', async () => {

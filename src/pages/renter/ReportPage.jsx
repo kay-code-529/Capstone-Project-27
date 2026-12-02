@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
+import SidePanel from '../../components/layout/SidePanel.jsx';
 import ActionError from '../../components/ui/ActionError.jsx';
 import Button from '../../components/ui/Button.jsx';
 import Field from '../../components/ui/Field.jsx';
@@ -54,9 +55,13 @@ export default function ReportPage() {
   };
 
   return (
-    <DashboardLayout role="renter" title="Report a problem">
-      <p>Tell the team what happened. For emergencies, contact local emergency services.</p>
-
+    <DashboardLayout
+      role="renter"
+      eyebrow="Renter / Reports"
+      title="Report a problem"
+      lead="Tell the team what happened. For emergencies, contact local emergency services."
+      aside={<SidePanel title="What happens next" lines={['An administrator reviews your report and updates its status here.', 'Submitting a report does not issue a refund or reverse a payment.']} />}
+    >
       {submitReport.isSuccess ? (
         <div className="card stack" role="status">
           <strong>Your report has been saved for review.</strong>

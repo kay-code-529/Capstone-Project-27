@@ -1,5 +1,9 @@
 :root {
   --navy: #00152f;
+  --navy-strong: #102a4c;
+  --accent: #1d5ab5;
+  --accent-hover: #164a98;
+  --band: #ecf2fe;
   --page: #f7f9ff;
   --surface: #ffffff;
   --text-secondary: #43474e;
@@ -8,6 +12,7 @@
   --badge: #e4effd;
 
   --radius-card: 8px;
+  --radius-control: 4px;
   --radius-pill: 9999px;
   --shadow-subtle: 0 1px 1px rgba(0, 0, 0, 0.05);
 

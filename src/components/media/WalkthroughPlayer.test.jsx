@@ -5,16 +5,15 @@ import PropertyVideoTour from './PropertyVideoTour.jsx';
 import AreaMap from './AreaMap.jsx';
 
 describe('media components', () => {
-  test('property video tour renders a placeholder label, not real footage claims', () => {
-    render(<PropertyVideoTour property={{ title: 'Demo', videoTour: { label: 'Demonstration footage placeholder' } }} />);
-    expect(screen.getByText(/video tour/i)).toBeInTheDocument();
-    expect(screen.getByText(/demonstration footage|placeholder/i)).toBeInTheDocument();
+  test('property video tour says when no footage was supplied', () => {
+    render(<PropertyVideoTour property={{ title: 'Demo', media: [{ kind: 'video', url: null }] }} />);
+    expect(screen.getByText(/has not supplied a video tour/i)).toBeInTheDocument();
   });
 
-  test('area map renders a non-claiming placeholder', () => {
+  test('area map names the area and links out without the address', () => {
     render(<AreaMap area="East Legon" />);
-    expect(screen.getByText(/Sample map placeholder/i)).toBeInTheDocument();
-    expect(screen.getByText(/not exact location/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /openstreetmap/i })).toHaveAttribute('href', expect.stringContaining('East%20Legon'));
+    expect(screen.getByText(/not the exact location/i)).toBeInTheDocument();
   });
 });
 
@@ -47,12 +46,12 @@ describe('nine-scene walkthrough', () => {
   test('has nine scenes from the fraud problem to the brand line', () => {
     expect(SCENES).toHaveLength(9);
     expect(SCENES[0].caption).toMatch(/rental fraud/i);
-    expect(SCENES[8].caption).toMatch(/A verified rental platform prototype\. Sample data for a student project\.$/);
+    expect(SCENES[8].caption).toMatch(/Inspected rentals with a clear record of what was checked\.$/);
   });
 
   test('is labelled a storyboard, not finished video', () => {
     render(<WalkthroughPlayer />);
-    expect(screen.getByText(/demonstration storyboard — not finished video/i)).toBeInTheDocument();
+    expect(screen.getByText(/illustrated storyboard — not a video/i)).toBeInTheDocument();
   });
 
   test('play, pause and replay update the scene', () => {

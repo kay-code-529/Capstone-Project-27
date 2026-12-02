@@ -1,35 +1,43 @@
 import { useState } from 'react';
-import { PlayCircle } from 'lucide-react';
+import { BadgeCheck, Camera, Video } from 'lucide-react';
+import PropertyVideoTour from '../media/PropertyVideoTour.jsx';
 import Modal from '../ui/Modal.jsx';
 
 const PLACEHOLDER = [{ src: '/assets/property-placeholder.svg', alt: 'Property images are not yet available.' }];
 
-function toImages(property) {
-  if (property.images?.length) return property.images;
-  const media = (property.media ?? [])
-    .filter((item) => item.kind === 'photo' && item.url)
-    .map((item) => ({ src: item.url, alt: item.altText || `${property.title} photo` }));
-  return media.length ? media : PLACEHOLDER;
-}
-
 export default function PropertyGallery({ property }) {
-  const images = toImages(property);
+  const images = property.images?.length ? property.images : PLACEHOLDER;
+  const videos = (property.media ?? []).filter((item) => item.kind === 'video' && item.url).length;
   const [active, setActive] = useState(0);
+  const [view, setView] = useState('photos');
   const [fullView, setFullView] = useState(false);
   const current = images[Math.min(active, images.length - 1)];
 
   return (
-    <section className="gallery stack" aria-label={`${property.title} photos and video tour`}>
+    <section className="card gallery" aria-label={`${property.title} photos and video tour`}>
       <div className="gallery__main">
-        <img src={current.src} alt={current.alt} />
-        <span className="gallery__count">Photos ({images.length})</span>
-        <button type="button" className="btn btn--secondary btn--sm gallery__expand" onClick={() => setFullView(true)}>
-          View property photo
-        </button>
+        {view === 'photos' ? (
+          <>
+            <img src={current.src} alt={current.alt} />
+            <p className="gallery__caption">
+              <BadgeCheck size={14} aria-hidden="true" /> {property.isSample ? 'Sample photo' : 'Compared with the premises at inspection'}
+            </p>
+          </>
+        ) : (
+          <PropertyVideoTour property={property} />
+        )}
+        <div className="gallery__toggle" role="group" aria-label="Choose media">
+          <button type="button" aria-pressed={view === 'photos'} onClick={() => setView('photos')}>
+            <Camera size={14} aria-hidden="true" /> Photos ({property.images?.length ?? 0})
+          </button>
+          <button type="button" aria-pressed={view === 'video'} onClick={() => setView('video')}>
+            <Video size={14} aria-hidden="true" /> Video tour ({videos})
+          </button>
+        </div>
       </div>
 
-      {images.length > 1 && (
-        <div className="gallery__thumbs" aria-label="Property photo thumbnails">
+      <div className="gallery__row">
+        <div className="gallery__thumbs">
           {images.map((image, index) => (
             <button
               key={`${image.src}-${index}`}
@@ -37,20 +45,13 @@ export default function PropertyGallery({ property }) {
               className={`gallery__thumb ${index === active ? 'gallery__thumb--active' : ''}`}
               aria-label={`Show photo ${index + 1}`}
               aria-pressed={index === active}
-              onClick={() => setActive(index)}
+              onClick={() => { setActive(index); setView('photos'); }}
             >
               <img src={image.src} alt="" />
             </button>
           ))}
         </div>
-      )}
-
-      <div className="gallery__video" role="img" aria-label="Video tour: demonstration footage placeholder. No property video supplied.">
-        <PlayCircle size={26} aria-hidden="true" />
-        <div>
-          <strong>Video tour (1)</strong>
-          <span>Demonstration footage placeholder — no property video supplied.</span>
-        </div>
+        <button type="button" className="link-button gallery__expand" onClick={() => setFullView(true)}>View property photo</button>
       </div>
 
       <Modal open={fullView} onClose={() => setFullView(false)} title={`${property.title} — photo ${active + 1}`}>

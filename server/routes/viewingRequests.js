@@ -66,6 +66,14 @@ export function createViewingRequestRoutes({ workflowService }) {
 
   router.get('/', requireAuth, controller.listViewingRequests);
   router.post('/', requireRole('renter'), ...createRules(), validate, controller.createViewingRequest);
+  router.post(
+    '/questions',
+    requireRole('renter'),
+    body('propertyId').isString().notEmpty().withMessage('propertyId is required.'),
+    body('message').isString().isLength({ min: 5, max: 400 }).withMessage('message must be 5 to 400 characters.'),
+    validate,
+    controller.askLandlord,
+  );
   router.patch(
     '/:id/respond',
     requireRole('landlord'),

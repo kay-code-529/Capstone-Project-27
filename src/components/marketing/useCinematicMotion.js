@@ -33,11 +33,6 @@ export function useCinematicMotion(scopeRef) {
           lenis.on('scroll', ScrollTrigger.update);
           gsap.ticker.add(tick);
 
-          gsap.to('[data-hero-layer]', {
-            y: 48,
-            ease: 'none',
-            scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: true },
-          });
           gsap.from('[data-story-beat]', {
             y: 32,
             opacity: 0,

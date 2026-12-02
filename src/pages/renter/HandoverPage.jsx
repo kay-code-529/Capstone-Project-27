@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
+import SidePanel from '../../components/layout/SidePanel.jsx';
 import ActionError from '../../components/ui/ActionError.jsx';
 import Button from '../../components/ui/Button.jsx';
 import QueryState from '../../components/ui/QueryState.jsx';
@@ -53,7 +54,7 @@ function Walkthrough({ simulation }) {
           {label}
         </label>
       ))}
-      <p className="form-note">Only confirm after completing your physical walkthrough. If something is wrong, report a problem instead. No real payment is involved in this prototype.</p>
+      <p className="form-note">Only confirm after completing your physical walkthrough. If something is wrong, report a problem instead. This is a simulation: no real payment is involved.</p>
       {error && <p className="field__error" role="alert">{error}</p>}
       <ActionError error={save.error || confirm.error} />
       {saved ? (
@@ -67,6 +68,27 @@ function Walkthrough({ simulation }) {
   );
 }
 
+const REACHED = { not_started: 0, deposit_held: 1, walkthrough_in_progress: 2, move_in_confirmed: 3, funds_released: 4, failed: 0 };
+
+function Lifecycle({ status }) {
+  const reached = REACHED[status] ?? 0;
+  return (
+    <ol className="lifecycle">
+      {STAGES.map((stage, index) => {
+        const done = index < reached;
+        const current = index === reached && status !== 'failed';
+        return (
+          <li key={stage} className={done ? 'is-done' : current ? 'is-current' : ''} aria-current={current ? 'step' : undefined}>
+            <span className="lifecycle__dot" aria-hidden="true">{index + 1}</span>
+            <span>{stage}</span>
+            <small>{done ? 'Done' : current ? 'Next' : 'Waiting'}</small>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 function Simulation({ simulation }) {
   return (
     <section className="stack" aria-label={`Simulation ${simulation.reference}`}>
@@ -74,6 +96,7 @@ function Simulation({ simulation }) {
         <h2>Escrow simulation {simulation.reference}</h2>
         <p>Status: {STATUS[simulation.status] ?? simulation.status}</p>
         <p>Simulated amount: {formatRent(simulation.amount)}</p>
+        <Lifecycle status={simulation.status} />
         {simulation.status === 'failed' && (
           <p>The demo deposit could not be recorded. No real money was moved.</p>
         )}
@@ -129,11 +152,17 @@ export default function HandoverPage() {
   const simulations = useSimulations();
 
   return (
-    <DashboardLayout role="renter" title="Demo handover">
-      <p>Demonstration only. No real money is involved. This page demonstrates the handover lifecycle only.</p>
-      <ol className="stack">
-        {STAGES.map((stage) => <li key={stage}>{stage}</li>)}
-      </ol>
+    <DashboardLayout
+      role="renter"
+      eyebrow="Renter / Handover"
+      title="Handover simulation"
+      lead="Simulation only. No real money is involved. RentSafe does not hold deposits."
+      aside={(
+        <SidePanel title="The four stages">
+          <ol>{STAGES.map((stage) => <li key={stage}>{stage}</li>)}</ol>
+        </SidePanel>
+      )}
+    >
       <QueryState query={simulations} label="handover simulations">
         {({ data }) => (
           <div className="stack">

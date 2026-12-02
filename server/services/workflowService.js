@@ -542,6 +542,27 @@ export function createWorkflowService({
     return toPublicViewing(created);
   }
 
+  async function askLandlord(renterId, input = {}) {
+    const actorId = requireActor(renterId);
+    const details = [];
+    const message = requireText(input.message, 'message', details, { min: 5, max: 400 });
+    const propertyId = requireText(input.propertyId, 'propertyId', details, { min: 1, max: 120 });
+    if (details.length) throw validationError(details);
+    const property = await getProperty(propertyId);
+    if (String(property.status).toLowerCase() !== 'verified') throw notFound('Property');
+    if (!notificationRepository || !userRepository) {
+      throw new ApiError(503, 'WORKFLOW_UNAVAILABLE', 'Messages are not configured.');
+    }
+    const renter = plain(await userRepository.findById(actorId));
+    await notify(
+      property.landlordId,
+      'renter_question',
+      `Question about ${property.title}`,
+      `${renter.fullName} (${renter.email}) asked: ${message}`,
+    );
+    return { sent: true };
+  }
+
   async function respondToRequest(landlordId, id, actionInput) {
     const actorId = requireActor(landlordId);
     const action = String(actionInput ?? '').toUpperCase();
@@ -1196,6 +1217,7 @@ export function createWorkflowService({
   return {
     listViewingRequests,
     createViewingRequest,
+    askLandlord,
     respondToRequest,
     rescheduleRequest,
     cancelRequest,
@@ -1288,6 +1310,7 @@ export function createDefaultWorkflowService() {
   return {
     listViewingRequests: (...args) => resolve().then((service) => service.listViewingRequests(...args)),
     createViewingRequest: (...args) => resolve().then((service) => service.createViewingRequest(...args)),
+    askLandlord: (...args) => resolve().then((service) => service.askLandlord(...args)),
     respondToRequest: (...args) => resolve().then((service) => service.respondToRequest(...args)),
     rescheduleRequest: (...args) => resolve().then((service) => service.rescheduleRequest(...args)),
     cancelRequest: (...args) => resolve().then((service) => service.cancelRequest(...args)),

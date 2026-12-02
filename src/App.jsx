@@ -1,6 +1,7 @@
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './state/AuthProvider.jsx';
 import PublicLayout from './components/layout/PublicLayout.jsx';
+import ScrollManager from './components/layout/ScrollManager.jsx';
 import HomePage from './pages/HomePage.jsx';
 import BrowsePage from './pages/BrowsePage.jsx';
 import PropertyDetailPage from './pages/PropertyDetailPage.jsx';
@@ -9,12 +10,14 @@ import SignupPage from './pages/auth/SignupPage.jsx';
 import ForgotPasswordPage from './pages/auth/ForgotPasswordPage.jsx';
 import ResetPasswordPage from './pages/auth/ResetPasswordPage.jsx';
 import AboutPage from './pages/AboutPage.jsx';
+import { HowVerificationWorksPage, NotFoundPage, SupportPage, TermsPage } from './pages/InfoPages.jsx';
 import RoleRoute from './components/layout/RoleRoute.jsx';
+import AccountPage from './pages/AccountPage.jsx';
+import NotificationsPage from './pages/NotificationsPage.jsx';
 import RenterDashboardPage from './pages/renter/RenterDashboardPage.jsx';
 import RequestsPage from './pages/renter/RequestsPage.jsx';
 import ReportPage from './pages/renter/ReportPage.jsx';
 import HandoverPage from './pages/renter/HandoverPage.jsx';
-import AccountPage from './pages/renter/AccountPage.jsx';
 import LandlordDashboardPage from './pages/landlord/LandlordDashboardPage.jsx';
 import ListingFormPage from './pages/landlord/ListingFormPage.jsx';
 import ListingStatusPage from './pages/landlord/ListingStatusPage.jsx';
@@ -22,42 +25,51 @@ import InspectorDashboardPage from './pages/inspector/InspectorDashboardPage.jsx
 import InspectionPage from './pages/inspector/InspectionPage.jsx';
 import AdminDashboardPage from './pages/admin/AdminDashboardPage.jsx';
 
-function Placeholder({ title }) {
-  return (
-    <div className="container section stack">
-      <h1>{title}</h1>
-      <p>This page is part of the RentSafe Ghana demonstration application.</p>
-    </div>
-  );
-}
+const ANY_ROLE = ['renter', 'landlord', 'inspector', 'admin'];
+
+const PUBLIC_ROUTES = [
+  ['/', HomePage],
+  ['/browse', BrowsePage],
+  ['/property/:id', PropertyDetailPage],
+  ['/how-verification-works', HowVerificationWorksPage],
+  ['/support', SupportPage],
+  ['/terms', TermsPage],
+  ['/about', AboutPage],
+  ['/login', LoginPage],
+  ['/signup', SignupPage],
+  ['/forgot-password', ForgotPasswordPage],
+  ['/reset-password', ResetPasswordPage],
+  ['*', NotFoundPage],
+];
+
+const ROLE_ROUTES = [
+  ['/account', ANY_ROLE, AccountPage],
+  ['/notifications', ANY_ROLE, NotificationsPage],
+  ['/renter', ['renter'], RenterDashboardPage],
+  ['/renter/requests', ['renter'], RequestsPage],
+  ['/renter/reports', ['renter'], ReportPage],
+  ['/renter/handover', ['renter'], HandoverPage],
+  ['/landlord', ['landlord'], LandlordDashboardPage],
+  ['/landlord/submit', ['landlord'], ListingFormPage],
+  ['/landlord/listings/:id', ['landlord'], ListingStatusPage],
+  ['/inspector', ['inspector'], InspectorDashboardPage],
+  ['/inspector/:id', ['inspector'], InspectionPage],
+  ['/admin', ['admin'], AdminDashboardPage],
+];
 
 export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
+        <ScrollManager />
         <Routes>
-          <Route path="/" element={<PublicLayout><HomePage /></PublicLayout>} />
-          <Route path="/browse" element={<PublicLayout><BrowsePage /></PublicLayout>} />
-          <Route path="/property/:id" element={<PublicLayout><PropertyDetailPage /></PublicLayout>} />
-          <Route path="/how-verification-works" element={<PublicLayout><Placeholder title="How verification works" /><div className="container section"><p>This prototype demonstrates a three-step flow: submit, inspect, and verify. See the home page for the full explainer.</p></div></PublicLayout>} />
-          <Route path="/support" element={<PublicLayout><Placeholder title="Help desk" /><div className="container section"><p>Demo support page. For real emergencies, contact local emergency services.</p></div></PublicLayout>} />
-          <Route path="/login" element={<PublicLayout><LoginPage /></PublicLayout>} />
-          <Route path="/signup" element={<PublicLayout><SignupPage /></PublicLayout>} />
-          <Route path="/forgot-password" element={<PublicLayout><ForgotPasswordPage /></PublicLayout>} />
-          <Route path="/reset-password" element={<PublicLayout><ResetPasswordPage /></PublicLayout>} />
-          <Route path="/about" element={<PublicLayout><AboutPage /></PublicLayout>} />
-          <Route path="/renter" element={<RoleRoute allow={['renter']}><RenterDashboardPage /></RoleRoute>} />
-          <Route path="/renter/requests" element={<RoleRoute allow={['renter']}><RequestsPage /></RoleRoute>} />
-          <Route path="/renter/reports" element={<RoleRoute allow={['renter']}><ReportPage /></RoleRoute>} />
-          <Route path="/renter/handover" element={<RoleRoute allow={['renter']}><HandoverPage /></RoleRoute>} />
-          <Route path="/renter/account" element={<RoleRoute allow={['renter']}><AccountPage /></RoleRoute>} />
-          <Route path="/landlord" element={<RoleRoute allow={['landlord']}><LandlordDashboardPage /></RoleRoute>} />
-          <Route path="/landlord/submit" element={<RoleRoute allow={['landlord']}><ListingFormPage /></RoleRoute>} />
-          <Route path="/landlord/listings/:id" element={<RoleRoute allow={['landlord']}><ListingStatusPage /></RoleRoute>} />
-          <Route path="/inspector" element={<RoleRoute allow={['inspector']}><InspectorDashboardPage /></RoleRoute>} />
-          <Route path="/inspector/:id" element={<RoleRoute allow={['inspector']}><InspectionPage /></RoleRoute>} />
-          <Route path="/admin" element={<RoleRoute allow={['admin']}><AdminDashboardPage /></RoleRoute>} />
-          <Route path="*" element={<PublicLayout><Placeholder title="Page not found" /></PublicLayout>} />
+          {PUBLIC_ROUTES.map(([path, Page]) => (
+            <Route key={path} path={path} element={<PublicLayout><Page /></PublicLayout>} />
+          ))}
+          {ROLE_ROUTES.map(([path, allow, Page]) => (
+            <Route key={path} path={path} element={<RoleRoute allow={allow}><Page /></RoleRoute>} />
+          ))}
+          <Route path="/renter/account" element={<Navigate to="/account" replace />} />
         </Routes>
       </AuthProvider>
     </BrowserRouter>

@@ -105,7 +105,18 @@ function DuplicateItem({ duplicate }) {
   return (
     <article className="stack">
       <strong>{property?.reference} • {property?.title}</strong>
-      {matchedProperty && <p>Matched: {matchedProperty.reference} • {matchedProperty.title}</p>}
+      {matchedProperty && (
+        <div className="compare">
+          {[['Flagged', property], ['Matched', matchedProperty]].map(([label, item]) => (
+            <div key={label}>
+              <span className="eyebrow">{label}</span>
+              <p><strong>{item?.reference}</strong></p>
+              <p>{[item?.title, item?.area].filter(Boolean).join(', ')}</p>
+              {item?.monthlyRent && <p>{formatRent(item.monthlyRent)} / month</p>}
+            </div>
+          ))}
+        </div>
+      )}
       <p>{duplicate.reason}</p>
       <ReasonActions
         id={`duplicate-${duplicate.id}`}
@@ -124,9 +135,14 @@ function HighRiskItem({ entry: { property, trust } }) {
   const resolve = useResolveHighRisk();
   return (
     <article className="card stack">
-      <strong>{property.reference} • {property.title}</strong>
-      <p>{property.area} • {formatRent(property.monthlyRent)} / month</p>
-      <p>{trust.score} / 100 Trust • {trust.band} risk</p>
+      <div className="risk-row">
+        <span className={`risk-score risk-score--${trust.band.toLowerCase()}`}>{trust.score}<small>/ 100</small></span>
+        <div>
+          <strong>{property.reference} • {property.title}</strong>
+          <p>{property.area} • {formatRent(property.monthlyRent)} / month</p>
+          <p>{trust.band} risk</p>
+        </div>
+      </div>
       <ul>{trust.factors.map((factor) => <li key={factor.label}>−{factor.deduction} {factor.label}: {factor.detail}</li>)}</ul>
       <ReasonActions
         id={`risk-${property.id}`}
@@ -183,8 +199,8 @@ function Overview({ overview }) {
     <div className="stack">
       <section className="card stack" aria-labelledby="portfolio-overview">
         <h2 id="portfolio-overview">Portfolio overview</h2>
-        <div className="grid-3">
-          {tiles.map(([value, label]) => <div key={label}><strong>{value}</strong><p>{label}</p></div>)}
+        <div className="stat-grid">
+          {tiles.map(([value, label]) => <div key={label} className="stat-tile"><strong>{value}</strong><p>{label}</p></div>)}
         </div>
       </section>
 
@@ -222,8 +238,13 @@ export default function AdminDashboardPage() {
   const overview = useOverview();
 
   return (
-    <DashboardLayout role="admin" title="Inspection & Trust Operations">
-      <p>Accra Zone · Sample data. Moderation and demo advance-policy monitoring across active rental zones.</p>
+    <DashboardLayout
+      role="admin"
+      eyebrow="Admin / Operations"
+      title="Inspection & Trust Operations"
+      lead="Final verification, duplicate and risk decisions, and renter reports."
+      wide
+    >
       <div className="stack">
         <QueryState query={overview} label="the overview">
           {(data) => <Overview overview={data} />}

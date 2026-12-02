@@ -1,5 +1,4 @@
 import { Link } from 'react-router-dom';
-import Badge from '../components/ui/Badge.jsx';
 import Card from '../components/ui/Card.jsx';
 import Reveal from '../components/ui/Reveal.jsx';
 
@@ -62,13 +61,12 @@ export default function AboutPage() {
   return (
     <div className="container section stack">
       <div className="stack">
-        <Badge tone="blue">Student capstone prototype · sample data</Badge>
         <p className="eyebrow">About RentSafe Ghana</p>
         <h1>The team behind RentSafe Ghana</h1>
         <p>
-          RentSafe Ghana is a verified rental discovery prototype for the Ghanaian rental market.
-          Listings, inspections and trust scores in this application are sample data prepared for a
-          student project, not live property records.
+          RentSafe Ghana helps renters find homes that have been inspected in person, with a record of
+          what was checked. It is built by a student team at KNUST. Listings marked “Sample listing”
+          are demonstration records, not homes you can rent.
         </p>
       </div>
 

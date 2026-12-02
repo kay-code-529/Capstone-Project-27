@@ -369,6 +369,22 @@ describe('property discovery API', () => {
     expect(lowRisk.body.data.map((item) => item.id)).toEqual(['prop-1', 'prop-4']);
   });
 
+  it('accepts several areas and checks at once, and treats four bedrooms as four or more', async () => {
+    const rows = seedRows();
+    rows[0].bedrooms = 5;
+    const { app } = setup(rows);
+    const ids = async (query) => {
+      const { status, body } = await request(app).get('/api/properties').query(query);
+      expect(status).toBe(200);
+      return body.data.map((row) => row.id);
+    };
+    expect(await ids({ area: 'East Legon,Cantonments' })).toEqual(['prop-1', 'prop-2']);
+    expect(await ids({ verification: 'inspected,id_checked' })).toEqual(['prop-1', 'prop-4']);
+    expect(await ids({ bedrooms: 4 })).toEqual(['prop-1']);
+    const bad = await request(app).get('/api/properties').query({ verification: 'inspected,nope' });
+    expect(bad.status).toBe(422);
+  });
+
   it('sorts newest chronologically when Sequelize rows carry Date objects', async () => {
     const weekdayDates = [
       '2026-12-10T00:00:00.000Z', // Thursday

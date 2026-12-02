@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, BadgeCheck, ClipboardCheck, ShieldCheck } from 'lucide-react';
+import { ArrowRight, BadgeCheck, Gauge, IdCard } from 'lucide-react';
 import FinalCta from '../components/marketing/FinalCta.jsx';
 import Hero from '../components/marketing/Hero.jsx';
 import VerificationStory from '../components/marketing/VerificationStory.jsx';
@@ -19,19 +19,19 @@ import { usePublicProperties } from '../features/properties/usePublicProperties.
 
 const TRUST_CARDS = [
   {
-    icon: ClipboardCheck,
-    title: 'Inspected properties',
-    text: 'Physical on-site walkthroughs verifying fixtures, running water, functioning meter connections, and structural durability before any listing goes live.',
-  },
-  {
     icon: BadgeCheck,
-    title: 'Trust score',
-    text: 'Objective data-driven scoring where higher ratings denote confirmed municipal services, verified landlord history, and fully audited legal tenancy terms.',
+    title: 'Inspected properties',
+    text: 'Physical on-site walkthroughs checking fixtures, running water and electricity meters against the listing before it goes live.',
   },
   {
-    icon: ShieldCheck,
+    icon: Gauge,
+    title: 'Trust score',
+    text: 'Every score is calculated from the listing record, and every deduction is shown with its reason.',
+  },
+  {
+    icon: IdCard,
     title: 'Rated landlords',
-    text: 'Landlord identity and premises checked in person, with advance terms reviewed against the demo policy.',
+    text: 'Landlord identity and premises checked in person, with advance terms reviewed against the six-month policy.',
   },
 ];
 
@@ -54,7 +54,7 @@ function FeaturedRentals() {
   return (
     <>
       <ActionError error={saveError} />
-      <p className="featured-section__count">{data.totalInspected} inspected sample listings</p>
+      <p className="featured-section__count">{data.totalInspected} inspected listings</p>
       <div className="grid-3">
         {data.featured.map((property) => (
           <PropertyCard
@@ -77,18 +77,18 @@ export default function HomePage() {
     <div ref={pageRef}>
       <Hero />
 
-      <section className="container section">
+      <section className="container section--tight">
         <div className="section-heading">
           <div>
             <h2>Rent with more confidence</h2>
-            <p className="section-kicker">Three layers of protection before you commit a cedi.</p>
+            <p className="section-kicker">Three layers of checks before you commit a cedi.</p>
           </div>
         </div>
-        <div className="grid-3">
+        <div className="grid-3 trust-cards">
           {TRUST_CARDS.map(({ icon: Icon, title, text }, index) => (
             <Reveal key={title} delay={index * 0.05}>
               <Card className="trust-card">
-                <Icon size={28} aria-hidden="true" />
+                <span className="trust-card__icon"><Icon size={22} aria-hidden="true" /></span>
                 <h3>{title}</h3>
                 <p>{text}</p>
               </Card>
@@ -97,38 +97,33 @@ export default function HomePage() {
         </div>
       </section>
 
+      <section className="container section--tight">
+        <div className="section-heading">
+          <h2>Featured Rentals</h2>
+          <Link to="/browse">View all verified properties <ArrowRight size={16} aria-hidden="true" /></Link>
+        </div>
+        <FeaturedRentals />
+      </section>
+
+      <VerificationStory />
+
       <section className="section walkthrough-teaser">
         <div className="container stack">
           <div className="section-heading">
             <div>
               <h2>See How RentSafe Works</h2>
-              <p>A guided demonstration of the verified rental journey. No rendered walkthrough video has been supplied; the player is a labelled storyboard.</p>
+              <p className="section-kicker">A nine-scene illustrated walkthrough of the verified rental journey.</p>
             </div>
-            <Link to="/how-verification-works" className="btn btn--primary btn--md">Learn more <ArrowRight size={16} aria-hidden="true" /></Link>
+            <Link to="/how-verification-works">Learn more <ArrowRight size={16} aria-hidden="true" /></Link>
           </div>
           <WalkthroughPlayer />
         </div>
       </section>
 
-      <section className="section featured-section">
-        <div className="container">
-          <div className="section-heading">
-            <div>
-              <h2>Featured Rentals</h2>
-              <p className="section-kicker">Sample listings</p>
-            </div>
-            <Link to="/browse" className="btn btn--secondary btn--sm">View all verified properties</Link>
-          </div>
-          <FeaturedRentals />
-        </div>
-      </section>
-
-      <VerificationStory />
-
       <section className="safety-callout">
         <div className="container safety-callout__inner">
           <h2>Never Pay Viewing Fees to Unverified Agents</h2>
-          <p>RentSafe confirms listing legitimacy, checks host identity, and ensures what you see online matches the ground reality in Ghana.</p>
+          <p>RentSafe never charges a viewing fee. If someone asks you to pay before you have seen a home, report it.</p>
         </div>
       </section>
 

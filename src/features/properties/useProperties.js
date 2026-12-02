@@ -39,7 +39,8 @@ export function toPropertyQuery({ filters = {}, sort = 'recommended', page = 1, 
   }
 
   if (params.has('verification')) {
-    params.set('verification', VERIFICATION_VALUES[params.get('verification')] ?? params.get('verification'));
+    const checks = params.get('verification').split(',');
+    params.set('verification', checks.map((check) => VERIFICATION_VALUES[check] ?? check).join(','));
   }
   if (params.has('maxRisk')) {
     params.set('maxRisk', RISK_VALUES[params.get('maxRisk')] ?? params.get('maxRisk'));

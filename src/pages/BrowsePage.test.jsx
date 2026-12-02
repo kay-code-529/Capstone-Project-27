@@ -95,8 +95,8 @@ test('shows a skeleton, then API rentals and filter controls', async () => {
   expect(screen.getByRole('heading', { name: /rental listings in greater accra/i })).toBeInTheDocument();
   expect(screen.getByText(/showing 14 rentals/i)).toBeInTheDocument();
   expect(screen.getByText(/showing 1 - 12 of 14 rentals/i)).toBeInTheDocument();
-  expect(screen.getByLabelText(/property type/i)).toBeInTheDocument();
-  expect(screen.getByLabelText(/area \/ neighborhood/i)).toBeInTheDocument();
+  expect(screen.getByRole('group', { name: /property type/i })).toBeInTheDocument();
+  expect(screen.getByRole('group', { name: /area \/ neighborhood/i })).toBeInTheDocument();
   expect(screen.getByLabelText(/sort by/i)).toBeInTheDocument();
   expect(screen.queryByRole('status', { name: /loading rental listings/i })).not.toBeInTheDocument();
 });
@@ -120,7 +120,7 @@ test('changing a filter updates the URL, resets the page and refetches', async (
   renderBrowse('/browse?page=2');
   await screen.findByText('API Residence 1');
 
-  await userEvent.selectOptions(screen.getByLabelText(/property type/i), 'Self-Contained House');
+  await userEvent.click(screen.getByRole('radio', { name: /self-contained house/i }));
 
   await waitFor(() => {
     expect(screen.getByTestId('route')).toHaveTextContent('type=Self-Contained+House');
@@ -187,8 +187,8 @@ test('filter facet options come from the API facets, not only the current page',
   renderBrowse();
   await screen.findByText('API Residence 1');
 
-  expect(screen.getByRole('option', { name: /madina \/ zongo junction \(5\)/i })).toBeInTheDocument();
-  expect(screen.getByRole('option', { name: /apartment \/ flat \(14\)/i })).toBeInTheDocument();
+  expect(screen.getByRole('checkbox', { name: /madina \/ zongo junction \(5\)/i })).toBeInTheDocument();
+  expect(screen.getByRole('radio', { name: /apartment \/ flat \(14\)/i })).toBeInTheDocument();
 });
 
 test('an out-of-range page is corrected to the last available page', async () => {
@@ -196,7 +196,7 @@ test('an out-of-range page is corrected to the last available page', async () =>
   await screen.findByText('API Residence 1');
 
   await waitFor(() => expect(screen.getByTestId('route')).toHaveTextContent('page=2'));
-  expect(lastPropertiesCall().searchParams.get('page')).toBe('2');
+  await waitFor(() => expect(lastPropertiesCall().searchParams.get('page')).toBe('2'));
 });
 
 test('the empty-state budget action clears price filters instead of forcing an invalid range', async () => {

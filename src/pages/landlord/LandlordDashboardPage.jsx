@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
+import SidePanel from '../../components/layout/SidePanel.jsx';
 import ActionError from '../../components/ui/ActionError.jsx';
 import Button from '../../components/ui/Button.jsx';
 import QueryState from '../../components/ui/QueryState.jsx';
@@ -16,8 +17,13 @@ export default function LandlordDashboardPage() {
   const respond = useRespondToRequest();
 
   return (
-    <DashboardLayout role="landlord" title="Landlord dashboard">
-      <p>Track your listings, inspection status, and required corrections.</p>
+    <DashboardLayout
+      role="landlord"
+      eyebrow="Landlord / Home"
+      title="Landlord dashboard"
+      lead="Track your listings, inspection status, and required corrections."
+      aside={<SidePanel title="How listing works" lines={['Submit the details and at least four photos.', 'An inspector visits the property in person.', 'An administrator makes the final decision. Only verified listings are public.']} />}
+    >
       <div className="cluster" style={{ marginBottom: '1rem' }}>
         <Link className="btn btn--primary" to="/landlord/submit">List a property</Link>
       </div>

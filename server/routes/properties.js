@@ -15,6 +15,8 @@ const STATUSES = [
   'rejected',
 ];
 
+const VERIFICATIONS = ['all', 'inspected', 'id_checked', 'meters_tested'];
+
 const idRule = param('id').isString().notEmpty().withMessage('id is required.');
 
 const listRules = [
@@ -38,7 +40,7 @@ const listRules = [
     .withMessage('bedrooms must be an integer from 1 to 10.'),
   query('verification')
     .optional()
-    .isIn(['all', 'inspected', 'id_checked', 'meters_tested'])
+    .custom((value) => String(value).split(',').every((check) => VERIFICATIONS.includes(check)))
     .withMessage('verification must be a supported filter value.'),
   query('maxRisk')
     .optional()

@@ -13,8 +13,7 @@ export default function RenterDashboardPage() {
   const { toggle, error } = useSaveToggle();
 
   return (
-    <DashboardLayout role="renter" title="Renter dashboard">
-      <p>Keep track of saved homes, viewing requests, and demo handover steps.</p>
+    <DashboardLayout role="renter" eyebrow="Renter / Home" title="Renter dashboard" lead="Keep track of saved homes and viewing requests." wide>
 
       <section className="stack" aria-labelledby="saved-homes-heading">
         <div className="cluster" style={{ justifyContent: 'space-between' }}>

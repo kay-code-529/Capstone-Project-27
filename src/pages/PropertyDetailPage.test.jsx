@@ -139,7 +139,7 @@ function postCalls() {
   );
 }
 
-test('renders API property detail, trust deductions with reasons and labelled placeholders', async () => {
+test('renders API property detail, trust deductions with reasons and missing media stated', async () => {
   renderDetail();
   expect(screen.getByRole('status', { name: /loading property details/i })).toBeInTheDocument();
 
@@ -152,8 +152,10 @@ test('renders API property detail, trust deductions with reasons and labelled pl
   expect(screen.getByText(/duplicate listing audit: passed/i)).toBeInTheDocument();
   expect(screen.getByText(/6 months advance requested \(gh₵ 19,200 total\)/i)).toBeInTheDocument();
   expect(screen.getByText(/verification timeline/i)).toBeInTheDocument();
-  expect(screen.getByRole('img', { name: /video tour: demonstration footage placeholder/i })).toBeInTheDocument();
-  expect(screen.getByText(/sample map placeholder/i)).toBeInTheDocument();
+  expect(screen.queryByText(/sample listing/i)).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: /video tour \(0\)/i }));
+  expect(screen.getByRole('img', { name: /no video tour has been supplied/i })).toBeInTheDocument();
+  expect(screen.getByText(/not the exact location/i)).toBeInTheDocument();
   expect(screen.getByText(/the inspection record matched the property/i)).toBeInTheDocument();
 });
 
@@ -212,7 +214,7 @@ test('anonymous visitors are asked to sign in as a renter instead of sending', a
   await userEvent.click(screen.getByRole('button', { name: /send viewing request/i }));
 
   const alert = screen.getByRole('alert');
-  expect(alert).toHaveTextContent(/sign in as the renter demo role/i);
+  expect(alert).toHaveTextContent(/sign in with a renter account/i);
   expect(screen.getByLabelText(/contact phone/i)).not.toHaveAttribute('aria-invalid', 'true');
   expect(postCalls()).toHaveLength(0);
 });
@@ -248,6 +250,33 @@ test('signed-in renter sends one API viewing request with a CSRF header', async 
     phone: '0245550187',
     message: 'I would like to check the water supply.',
   });
+});
+
+test('a renter can ask the landlord a question; visitors are asked to sign in', async () => {
+  const { unmount } = renderDetail();
+  await screen.findByRole('heading', { name: 'API Verified Apartment' });
+  await userEvent.click(screen.getByRole('button', { name: /ask landlord a question/i }));
+  expect(screen.getByText(/sign in with a renter account to ask/i)).toBeInTheDocument();
+  unmount();
+
+  authUser = { id: 'renter-1', email: 'renter@example.com', fullName: 'Renter', role: 'RENTER', status: 'ACTIVE' };
+  document.cookie = 'XSRF-TOKEN=test-token; path=/';
+  const questions = [];
+  const base = fetchMock.getMockImplementation();
+  fetchMock.mockImplementation((url, options) => {
+    if (String(url) !== '/api/viewing-requests/questions') return base(url, options);
+    questions.push(JSON.parse(options.body));
+    return Promise.resolve(jsonResponse(201, { sent: true }));
+  });
+  renderDetail();
+  await waitFor(() => expect(screen.getByTestId('auth-status')).toHaveTextContent('authenticated'));
+  await screen.findByRole('heading', { name: 'API Verified Apartment' });
+  await userEvent.click(screen.getByRole('button', { name: /ask landlord a question/i }));
+  expect(screen.getByText(/shared with the landlord/i)).toBeInTheDocument();
+  await userEvent.type(screen.getByLabelText(/your question/i), 'Is water constant?');
+  await userEvent.click(screen.getByRole('button', { name: /send question/i }));
+  expect(await screen.findByText('Question sent.')).toBeInTheDocument();
+  expect(questions).toEqual([{ propertyId: PROPERTY_ID, message: 'Is water constant?' }]);
 });
 
 test('a viewing request can be sent without a message', async () => {

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
+import SidePanel from '../../components/layout/SidePanel.jsx';
 import ActionError from '../../components/ui/ActionError.jsx';
 import Button from '../../components/ui/Button.jsx';
 import QueryState from '../../components/ui/QueryState.jsx';
@@ -77,7 +78,7 @@ function Checklist({ inspection }) {
   return (
     <div className="stack">
       <p>{checkedCount} of 5 checked</p>
-      <dl className="card">
+      <dl className="card definition">
         <dt>Advance requested</dt><dd>{property?.advanceMonths} months</dd>
         <dt>Duplicate flag</dt><dd>{property?.duplicateFlag ? 'Open' : 'None'}</dd>
       </dl>
@@ -134,7 +135,13 @@ export default function InspectionPage() {
   const query = useInspection(id);
 
   return (
-    <DashboardLayout role="inspector" title="Field Verification">
+    <DashboardLayout
+      role="inspector"
+      eyebrow="Inspector / Field check"
+      title="Field Verification"
+      lead="Record what you saw on site. Your notes stay with the listing record."
+      aside={<SidePanel title="Before you approve" lines={['All five checks and written notes are required.', 'If a check fails, request changes and give the reason.', 'An administrator makes the final decision.']} />}
+    >
       <QueryState query={query} label="this inspection">
         {({ inspection }) => (
           <>

@@ -11,6 +11,10 @@ export function createWorkflowController(service) {
       res.status(201).json({ request });
     }),
 
+    askLandlord: asyncHandler(async (req, res) => {
+      res.status(201).json(await service.askLandlord(req.user.id, req.body ?? {}));
+    }),
+
     respondToRequest: asyncHandler(async (req, res) => {
       const request = await service.respondToRequest(
         req.user.id,

@@ -1,5 +1,6 @@
 import SiteHeader from './SiteHeader.jsx';
 import SiteFooter from './SiteFooter.jsx';
+import BottomNav from './BottomNav.jsx';
 
 export default function PublicLayout({ children }) {
   return (
@@ -8,6 +9,7 @@ export default function PublicLayout({ children }) {
       <SiteHeader />
       <main id="main-content">{children}</main>
       <SiteFooter />
+      <BottomNav />
     </div>
   );
 }

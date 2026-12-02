@@ -133,8 +133,8 @@ function normalizeFilters(filters = {}) {
     fallback: null,
   });
 
-  const verification = String(filters.verification ?? 'all').toLowerCase();
-  if (!VERIFICATIONS.has(verification)) {
+  const verification = String(filters.verification || 'all').toLowerCase().split(',');
+  if (!verification.every((check) => VERIFICATIONS.has(check))) {
     throw validationError([
       { field: 'verification', message: 'verification must be a supported filter value.' },
     ]);
@@ -184,6 +184,11 @@ function matchesVerification(row, inspection, verification) {
   return true;
 }
 
+// The filter's last option is "4+ Beds".
+function matchesBedrooms(bedrooms, wanted) {
+  return wanted >= 4 ? bedrooms >= wanted : bedrooms === wanted;
+}
+
 function matchesRisk(report, maxRisk) {
   if (maxRisk === 'low') return report.score >= 85;
   if (maxRisk === 'medium') return report.score >= 60;
@@ -197,12 +202,12 @@ function filterEntries(entries, filters) {
         return false;
       }
     }
-    if (filters.area && !matchesText(row.area, filters.area)) return false;
+    if (filters.area && !filters.area.split(',').some((area) => matchesText(row.area, area.trim()))) return false;
     if (filters.type && !matchesText(row.type, filters.type)) return false;
     if (filters.minPrice !== null && Number(row.monthlyRent) < filters.minPrice) return false;
     if (filters.maxPrice !== null && Number(row.monthlyRent) > filters.maxPrice) return false;
-    if (filters.bedrooms !== null && Number(row.bedrooms) !== filters.bedrooms) return false;
-    if (!matchesVerification(row, inspection, filters.verification)) return false;
+    if (filters.bedrooms !== null && !matchesBedrooms(Number(row.bedrooms), filters.bedrooms)) return false;
+    if (!filters.verification.every((check) => matchesVerification(row, inspection, check))) return false;
     return matchesRisk(report, filters.maxRisk);
   });
 }

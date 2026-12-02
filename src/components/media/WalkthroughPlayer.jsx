@@ -21,14 +21,14 @@ export const SCENE_DURATION_MS = 6000;
 
 export const SCENES = [
   { title: 'The problem', icon: TriangleAlert, caption: 'Searching for a rental is risky: rental fraud, unverified agents, and duplicate listings can cost renters money before they see a home.' },
-  { title: 'Discover rentals', icon: Home, caption: 'Renters browse sample listings that show their inspection status, landlord checks, and clearly marked audit risks.' },
+  { title: 'Discover rentals', icon: Home, caption: 'Renters browse verified listings that show their inspection status, landlord checks, and clearly marked audit risks.' },
   { title: 'Search and filter', icon: SlidersHorizontal, caption: 'Filters narrow the results by area, budget, property type, bedrooms, verification status, and risk level.' },
   { title: 'Examine a property', icon: Search, caption: 'Each listing shows its photos, rent, requested advance, amenities, and location details.' },
   { title: 'Understand verification', icon: FileSearch, caption: 'The trust report explains the score, and every deduction has a visible reason.' },
   { title: 'Review the landlord', icon: UserCheck, caption: 'Renters see whether the landlord ID was checked, along with ratings and tenant feedback.' },
-  { title: 'Request a viewing', icon: CalendarCheck, caption: 'Renters save homes and send a viewing request. No real bookings or payments are made.' },
+  { title: 'Request a viewing', icon: CalendarCheck, caption: 'Renters save homes and send a viewing request. RentSafe does not take payments or hold money.' },
   { title: 'Inspect and verify', icon: ClipboardCheck, caption: 'An inspector completes a five-item checklist, then an admin reviews the result before a listing is verified.' },
-  { title: 'RentSafe Ghana', icon: ShieldCheck, caption: 'RentSafe Ghana. A verified rental platform prototype. Sample data for a student project.' },
+  { title: 'RentSafe Ghana', icon: ShieldCheck, caption: 'RentSafe Ghana. Inspected rentals with a clear record of what was checked.' },
 ];
 
 const LAST = SCENES.length - 1;
@@ -93,7 +93,7 @@ export default function WalkthroughPlayer() {
   return (
     <section className="walkthrough-player card" aria-label="RentSafe walkthrough storyboard" onKeyDown={onKeyDown}>
       <div className="walkthrough-player__screen">
-        <p className="walkthrough-player__label">Demonstration storyboard — not finished video</p>
+        <p className="walkthrough-player__label">Illustrated storyboard — not a video</p>
         <div className="walkthrough-player__scene" key={index}>
           <Icon className="walkthrough-player__icon" size={56} strokeWidth={1.5} aria-hidden="true" />
           <h3>{`Scene ${index + 1} — ${title}`}</h3>

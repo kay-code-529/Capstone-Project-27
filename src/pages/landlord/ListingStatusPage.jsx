@@ -1,5 +1,6 @@
 import { Link, useParams } from 'react-router-dom';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
+import SidePanel from '../../components/layout/SidePanel.jsx';
 import QueryState from '../../components/ui/QueryState.jsx';
 import StatusPill from '../../components/ui/StatusPill.jsx';
 import { useMyListing } from '../../features/landlord/useListings.js';
@@ -20,13 +21,21 @@ export default function ListingStatusPage() {
   const listing = useMyListing(id);
 
   return (
-    <DashboardLayout role="landlord" title="Listing status">
+    <DashboardLayout
+      role="landlord"
+      eyebrow="Landlord / Status"
+      title="Listing status"
+      lead="See where this listing is in the review."
+      aside={<SidePanel title="Review steps" lines={['1. Submitted', '2. Inspected in person', '3. Final administrator decision']} />}
+    >
       <QueryState query={listing} label="this listing">
         {(property) => (
           <article className="card stack">
             <h2>{property.title}</h2>
-            <p><StatusPill status={property.status} /></p>
-            <p>{NEXT[property.status]}</p>
+            <div className="status-card stack">
+              <StatusPill status={property.status} />
+              <p>{NEXT[property.status]}</p>
+            </div>
             {property.status === 'changes_requested' && (
               <>
                 <h3>What needs fixing</h3>

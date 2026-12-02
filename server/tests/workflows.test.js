@@ -1176,6 +1176,28 @@ describe('notifications and moderation outcomes', () => {
     }
   });
 
+  it('delivers a renter question to the landlord of a verified listing only', async () => {
+    const state = seedState();
+    const { app, repositories } = setup(state);
+    const renter = await agentFor(app, EMAILS.renter);
+    const ask = (message) =>
+      renter.agent
+        .post('/api/viewing-requests/questions')
+        .set('X-XSRF-TOKEN', renter.token)
+        .send({ propertyId: 'prop-1', message });
+
+    expect((await ask('Is the water constant?')).status).toBe(404);
+    state.properties[0].status = 'verified';
+    expect((await ask('x')).status).toBe(422);
+    expect(repositories.notification.rows).toEqual([]);
+    expect((await ask('Is the water constant?')).status).toBe(201);
+    expect(repositories.notification.rows[0]).toMatchObject({
+      userId: IDS.landlordA,
+      type: 'renter_question',
+      body: expect.stringContaining('Is the water constant?'),
+    });
+  });
+
   it('takes the flagged listing down when a moderator removes one of a duplicate pair', async () => {
     const state = seedState();
     state.properties[1].status = 'verified';

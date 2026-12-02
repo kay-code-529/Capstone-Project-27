@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Mail } from 'lucide-react';
 import Button from '../../components/ui/Button.jsx';
 import Field from '../../components/ui/Field.jsx';
+import IconInput from '../../components/ui/IconInput.jsx';
 import { authErrorMessage, authFieldErrors, useAuth } from '../../features/auth/useAuth.js';
 
 export default function ForgotPasswordPage() {
@@ -32,7 +34,7 @@ export default function ForgotPasswordPage() {
 
   if (sent) {
     return (
-      <div className="container section auth-page">
+      <div className="section auth-page auth-page--narrow">
         <div className="auth-card stack" role="status">
           <p className="eyebrow">Check your inbox</p>
           <h1>Password reset instructions sent</h1>
@@ -48,7 +50,7 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div className="container section auth-page">
+    <div className="section auth-page auth-page--narrow">
       <div className="auth-card stack">
         <p className="eyebrow">Secure recovery</p>
         <h1>Forgot your password?</h1>
@@ -56,7 +58,7 @@ export default function ForgotPasswordPage() {
         <form className="stack" onSubmit={submit} noValidate>
           {formError && <p className="auth-card__notice" role="alert">{formError}</p>}
           <Field label="Email address" htmlFor="forgot-email" error={errors.email}>
-            <input id="forgot-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
+            <IconInput icon={Mail} autoComplete="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
           </Field>
           <Button type="submit" loading={submitting}>Send reset link</Button>
           <p><Link to="/login">Back to log in</Link></p>

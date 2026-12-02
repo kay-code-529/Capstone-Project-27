@@ -1,80 +1,71 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Banknote, Building2, MapPin, Search, ShieldCheck } from 'lucide-react';
 import Badge from '../ui/Badge.jsx';
 import Button from '../ui/Button.jsx';
-import Field from '../ui/Field.jsx';
 import TrustStrip from './TrustStrip.jsx';
 
-const SAMPLE_RECORD = [
-  ['1. Submitted', '3 Nov 2026', 'Digital intake complete'],
-  ['2. Inspected', '6 Nov 2026', 'On-site field audit conducted'],
-  ['3. Verified', '9 Nov 2026', 'Compliance checked'],
+const LOCATIONS = ['East Legon, Accra', 'Madina, Accra', 'Cantonments, Accra', 'Spintex, Accra', 'Ayeduase, Kumasi'];
+const TYPES = ['Apartment / Flat', 'Self-Contained House', 'Studio / Chamber & Hall'];
+const BUDGETS = [
+  ['2500', 'Up to GH₵ 2,500 / mo'],
+  ['4000', 'Up to GH₵ 4,000 / mo'],
+  ['6000', 'Up to GH₵ 6,000 / mo'],
 ];
+
+function SearchField({ icon: Icon, label, id, children }) {
+  return (
+    <div className="hero-search__field">
+      <label htmlFor={id}>{label}</label>
+      <div>
+        <Icon size={16} aria-hidden="true" />
+        {children}
+      </div>
+    </div>
+  );
+}
 
 export default function Hero() {
   const navigate = useNavigate();
-  const [filters, setFilters] = useState({ location: 'East Legon, Accra', type: 'Apartment', budget: '4000' });
+  const [filters, setFilters] = useState({ location: LOCATIONS[0], type: TYPES[0], budget: '4000' });
+  const set = (key) => (event) => setFilters({ ...filters, [key]: event.target.value });
 
   const submitSearch = (event) => {
     event.preventDefault();
-    const params = new URLSearchParams();
-    if (filters.location) params.set('area', filters.location.split(',')[0]);
-    if (filters.type) params.set('type', filters.type);
-    if (filters.budget) params.set('maxPrice', filters.budget);
+    const params = new URLSearchParams({
+      area: filters.location.split(',')[0],
+      type: filters.type,
+      maxPrice: filters.budget,
+    });
     navigate(`/browse?${params.toString()}`);
   };
 
   return (
     <section className="hero">
       <div className="container hero__inner">
-        <div className="hero__copy">
-          <Badge tone="blue">SAMPLE LISTINGS PLATFORM DEMO</Badge>
-          <h1>Find Verified Rentals You Can Trust</h1>
-          <p className="hero__subhead">Every home physically inspected, landlord identity checked, and demo advance policy reviewed before listing.</p>
-          <TrustStrip />
-        </div>
-
-        <aside className="hero__record" aria-label="Sample verification record" data-hero-layer>
-          <p className="hero__record-label">Sample listing</p>
-          <p className="hero__record-title">Verification Timeline</p>
-          <ol>
-            {SAMPLE_RECORD.map(([step, date, note]) => (
-              <li key={step}>
-                <strong>{step}</strong>
-                <span>{date}</span>
-                <span>{note}</span>
-              </li>
-            ))}
-          </ol>
-        </aside>
+        <Badge tone="blue" className="hero__badge"><ShieldCheck size={14} aria-hidden="true" /> ONLY VERIFIED LISTINGS ARE PUBLISHED</Badge>
+        <h1>Find Verified Rentals You Can Trust</h1>
+        <p className="hero__subhead">Every home physically inspected, landlord identity checked, and advance terms reviewed before listing.</p>
 
         <form className="hero-search" onSubmit={submitSearch}>
-          <Field label="Location" htmlFor="home-location">
-            <select id="home-location" value={filters.location} onChange={(e) => setFilters({ ...filters, location: e.target.value })}>
-              <option>East Legon, Accra</option>
-              <option>Madina, Accra</option>
-              <option>Cantonments, Accra</option>
-              <option>Spintex, Accra</option>
-              <option>Ayeduase, Kumasi</option>
+          <SearchField icon={MapPin} label="Location" id="home-location">
+            <select id="home-location" value={filters.location} onChange={set('location')}>
+              {LOCATIONS.map((location) => <option key={location}>{location}</option>)}
             </select>
-          </Field>
-          <Field label="Property Type" htmlFor="home-type">
-            <select id="home-type" value={filters.type} onChange={(e) => setFilters({ ...filters, type: e.target.value })}>
-              <option>Apartment</option>
-              <option>Apartment / Flat</option>
-              <option>Self-Contained House</option>
-              <option>Studio / Chamber & Hall</option>
+          </SearchField>
+          <SearchField icon={Building2} label="Property Type" id="home-type">
+            <select id="home-type" value={filters.type} onChange={set('type')}>
+              {TYPES.map((type) => <option key={type}>{type}</option>)}
             </select>
-          </Field>
-          <Field label="Monthly Budget" htmlFor="home-budget">
-            <select id="home-budget" value={filters.budget} onChange={(e) => setFilters({ ...filters, budget: e.target.value })}>
-              <option value="2500">Up to GH₵ 2,500 / mo</option>
-              <option value="4000">Up to GH₵ 4,000 / mo</option>
-              <option value="6000">Up to GH₵ 6,000 / mo</option>
+          </SearchField>
+          <SearchField icon={Banknote} label="Monthly Budget" id="home-budget">
+            <select id="home-budget" value={filters.budget} onChange={set('budget')}>
+              {BUDGETS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
-          </Field>
-          <Button type="submit" size="lg">Search</Button>
+          </SearchField>
+          <Button type="submit"><Search size={16} aria-hidden="true" /> Search</Button>
         </form>
+        <TrustStrip />
       </div>
     </section>
   );

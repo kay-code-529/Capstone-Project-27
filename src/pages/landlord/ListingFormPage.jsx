@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Image as ImageIcon, X } from 'lucide-react';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
+import SidePanel from '../../components/layout/SidePanel.jsx';
 import ActionError from '../../components/ui/ActionError.jsx';
 import Button from '../../components/ui/Button.jsx';
 import Field from '../../components/ui/Field.jsx';
@@ -40,6 +42,30 @@ function draftFrom(listing) {
   };
 }
 
+function PhotoSlots({ stored, photos, onRemove }) {
+  const previews = useMemo(() => photos.map((file) => URL.createObjectURL?.(file)), [photos]);
+  useEffect(() => () => previews.forEach((url) => url && URL.revokeObjectURL(url)), [previews]);
+  const empty = Math.max(0, 4 - stored.length - photos.length);
+
+  return (
+    <ul className="photo-slots">
+      {stored.map((item, index) => (
+        <li key={item.id ?? index}>{item.url ? <img src={item.url} alt={`Saved photo ${index + 1}`} /> : 'Saved photo'}</li>
+      ))}
+      {photos.map((file, index) => (
+        <li key={`${file.name}-${index}`}>
+          {previews[index] && <img src={previews[index]} alt="" />}
+          <span className="photo-slots__name">{file.name}</span>
+          <button type="button" aria-label={`Remove ${file.name}`} onClick={() => onRemove(file)}><X size={16} aria-hidden="true" /></button>
+        </li>
+      ))}
+      {Array.from({ length: empty }, (_, index) => (
+        <li key={`empty-${index}`} className="is-empty"><ImageIcon size={20} aria-hidden="true" /> Photo needed</li>
+      ))}
+    </ul>
+  );
+}
+
 function ListingForm({ listing }) {
   const navigate = useNavigate();
   const submitListing = useSubmitListing();
@@ -49,6 +75,13 @@ function ListingForm({ listing }) {
   const set = (key, value) => setDraft((current) => ({ ...current, [key]: value }));
   const stored = (listing?.media ?? []).filter((item) => item.kind === 'photo');
   const photoCount = stored.length + photos.length;
+
+  const steps = [
+    ['Details', draft.title.trim() && draft.area.trim()],
+    ['Pricing', Number(draft.monthlyRent) > 0 && Number(draft.advanceMonths) > 0],
+    ['Photos', photoCount >= 4],
+    ['Identification', draft.idNumber.trim() && draft.declaration],
+  ];
 
   const submit = (event) => {
     event.preventDefault();
@@ -75,6 +108,11 @@ function ListingForm({ listing }) {
 
   return (
     <form className="stack" onSubmit={submit} noValidate>
+      <ol className="stepper" aria-label="Listing progress">
+        {steps.map(([label, done]) => (
+          <li key={label} className={done ? 'is-done' : ''}>{label}{done && <span className="visually-hidden"> (complete)</span>}</li>
+        ))}
+      </ol>
       <section className="card stack">
         <h2>1. Property Details</h2>
         <Field label="Listing Title" htmlFor="title" error={errors.title}><input id="title" maxLength={140} value={draft.title} onChange={(e) => set('title', e.target.value)} /></Field>
@@ -95,16 +133,20 @@ function ListingForm({ listing }) {
         <h2>2. Rental Pricing &amp; Advance</h2>
         <Field label="Monthly Rent (GH₵)" htmlFor="rent" error={errors.monthlyRent}><input id="rent" type="number" min="1" value={draft.monthlyRent} onChange={(e) => set('monthlyRent', e.target.value)} /></Field>
         <Field label="Advance Months Requested" htmlFor="advance" error={errors.advanceMonths}><input id="advance" type="number" min="1" max="60" value={draft.advanceMonths} onChange={(e) => set('advanceMonths', e.target.value)} /></Field>
-        {Number(draft.advanceMonths) > 6 && <p className="field__error" role="status"><strong>Advance policy flag</strong>: Demo policy: up to 6 months advance. Any request above 6 months is flagged for review before verification.</p>}
+        {Number(draft.advanceMonths) > 6 && <p className="field__error" role="status"><strong>Advance policy flag</strong>: RentSafe policy: up to 6 months advance. Any request above 6 months is flagged for review before verification.</p>}
       </section>
 
       <section className="card stack">
-        <h2>3. Photos &amp; Video</h2>
+        <h2>3. Photos</h2>
         <p>{photoCount} of 4 added</p>
         <Field label="Property photos" htmlFor="photos" hint="At least 4 photos required: exterior, living room, bedroom, and bathroom. PNG, JPG up to 10MB each" error={errors.photos}>
-          <input id="photos" type="file" accept=".png,.jpg,.jpeg,.webp" multiple onChange={(e) => setPhotos(Array.from(e.target.files ?? []))} />
+          <input id="photos" type="file" accept=".png,.jpg,.jpeg,.webp" multiple onChange={(e) => {
+            const added = Array.from(e.target.files ?? []);
+            setPhotos((current) => [...current, ...added]);
+            e.target.value = '';
+          }} />
         </Field>
-        {photos.length > 0 && <ul>{photos.map((file) => <li key={file.name}>{file.name}</li>)}</ul>}
+        <PhotoSlots stored={stored} photos={photos} onRemove={(file) => setPhotos((current) => current.filter((item) => item !== file))} />
       </section>
 
       <section className="card stack">
@@ -112,7 +154,7 @@ function ListingForm({ listing }) {
         <Field label="Government-Issued ID Type" htmlFor="idType" error={errors.idType}>
           <select id="idType" value={draft.idType} onChange={(e) => set('idType', e.target.value)}><option>National ID</option><option>Passport</option></select>
         </Field>
-        <Field label="ID Number" htmlFor="idNumber" hint="Checked in person by the inspector. This demo does not send or store it." error={errors.idNumber}><input id="idNumber" autoComplete="off" value={draft.idNumber} onChange={(e) => set('idNumber', e.target.value)} /></Field>
+        <Field label="ID Number" htmlFor="idNumber" hint="Have it ready for the inspector, who checks it in person. It is not sent or stored by this form." error={errors.idNumber}><input id="idNumber" autoComplete="off" value={draft.idNumber} onChange={(e) => set('idNumber', e.target.value)} /></Field>
         <label className="checkbox"><input type="checkbox" checked={draft.declaration} onChange={(e) => set('declaration', e.target.checked)} /> I certify that I am the legal owner or authorized representative of this property, and I consent to an on-site physical inspection by a RentSafe inspector.</label>
         {errors.declaration && <p className="field__error" role="alert">{errors.declaration}</p>}
       </section>
@@ -148,7 +190,13 @@ export default function ListingFormPage() {
   const editId = params.get('edit');
 
   return (
-    <DashboardLayout role="landlord" title="List a property">
+    <DashboardLayout
+      role="landlord"
+      eyebrow="Landlord / Submit"
+      title="List a property"
+      lead="Tell us about the home. An inspector will check these details in person."
+      aside={<SidePanel title="What happens next" lines={['Your listing goes to an inspector, not straight to the public site.', 'If something needs fixing, you will see the reason and can resubmit.', 'A listing in review or already verified cannot be edited.']} />}
+    >
       {editId ? <EditListing key={editId} id={editId} /> : <ListingForm key="new" />}
     </DashboardLayout>
   );

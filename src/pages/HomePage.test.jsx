@@ -74,9 +74,9 @@ function renderHome() {
   );
 }
 
-test('hero, search and demonstration copy are present', () => {
+test('hero and search are present', () => {
   renderHome();
-  expect(screen.getByText('SAMPLE LISTINGS PLATFORM DEMO')).toBeInTheDocument();
+  expect(screen.getByText(/only verified listings are published/i)).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: /find verified rentals you can trust/i })).toBeInTheDocument();
   expect(screen.getByText(/every home physically inspected, landlord identity checked/i)).toBeInTheDocument();
   expect(screen.getByLabelText(/location/i)).toBeInTheDocument();
@@ -84,7 +84,7 @@ test('hero, search and demonstration copy are present', () => {
   expect(screen.getByLabelText(/monthly budget/i)).toBeInTheDocument();
   expect(screen.getByText(/100% in-person inspected/i)).toBeInTheDocument();
   expect(screen.getByText('6-month advance policy')).toBeInTheDocument();
-  expect(screen.getByText(/direct identity verified landlords/i)).toBeInTheDocument();
+  expect(screen.getByText(/landlord identity checked in person/i)).toBeInTheDocument();
 });
 
 test('search navigates to browse with filters', async () => {
@@ -102,10 +102,9 @@ test('search navigates to browse with filters', async () => {
 test('trust, showcase and verification sections use the supplied copy', () => {
   renderHome();
   expect(screen.getByRole('heading', { name: /rent with more confidence/i })).toBeInTheDocument();
-  expect(screen.getByText(/three layers of protection before you commit a cedi/i)).toBeInTheDocument();
+  expect(screen.getByText(/three layers of checks before you commit a cedi/i)).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: /never pay viewing fees to unverified agents/i })).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: /featured rentals/i })).toBeInTheDocument();
-  expect(screen.getByText('Sample listings')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: /view all verified properties/i })).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: /how verification works/i })).toBeInTheDocument();
   expect(screen.getAllByRole('heading', { name: /submit|inspect|verify/i }).length).toBeGreaterThanOrEqual(3);
@@ -126,7 +125,7 @@ test('featured cards show a skeleton, then verified listings from the API', asyn
   expect(screen.queryByText('API Residence 5')).not.toBeInTheDocument();
   expect(screen.queryByText('Rejected Residence')).not.toBeInTheDocument();
   expect(screen.getAllByText('Trust score 91 · Low risk')).toHaveLength(3);
-  expect(screen.getByText('9 inspected sample listings')).toBeInTheDocument();
+  expect(screen.getByText('9 inspected listings')).toBeInTheDocument();
 });
 
 test('featured listings show an error state whose retry refetches', async () => {

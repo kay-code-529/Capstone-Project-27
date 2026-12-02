@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
+import SidePanel from '../../components/layout/SidePanel.jsx';
 import ActionError from '../../components/ui/ActionError.jsx';
 import Button from '../../components/ui/Button.jsx';
 import Field from '../../components/ui/Field.jsx';
@@ -34,8 +35,8 @@ function RequestCard({ request }) {
 
   return (
     <li className="card stack">
+      <div className="status-card"><strong>{viewingLabel(request.status)}</strong></div>
       <strong>{request.property?.title ?? 'Listing unavailable'}</strong>
-      <p>{viewingLabel(request.status)}</p>
       <p>{request.preferredDate} · {request.preferredTime} (Ghana time)</p>
       <ActionError error={reschedule.error || cancel.error} />
       {!closed && (
@@ -84,8 +85,13 @@ export default function RequestsPage() {
   const requests = useViewingRequests();
 
   return (
-    <DashboardLayout role="renter" title="My viewing requests">
-      <p>Keep track of appointments and landlord responses.</p>
+    <DashboardLayout
+      role="renter"
+      eyebrow="Renter / Viewings"
+      title="My viewing requests"
+      lead="Keep track of appointments and landlord responses."
+      aside={<SidePanel title="What happens next" lines={['The landlord confirms or declines your preferred time.', 'You can reschedule or cancel an open request.', 'Do not pay a fee merely to view the property.']} />}
+    >
       <QueryState query={requests} label="viewing requests">
         {({ data }) => (
           <ul className="stack plain-list">
@@ -94,7 +100,6 @@ export default function RequestsPage() {
           </ul>
         )}
       </QueryState>
-      <p className="form-note">Do not pay a fee merely to view the property.</p>
     </DashboardLayout>
   );
 }

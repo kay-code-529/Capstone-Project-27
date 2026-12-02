@@ -1,0 +1,106 @@
+import { Link } from 'react-router-dom';
+import VerificationStory from '../components/marketing/VerificationStory.jsx';
+
+const DEDUCTIONS = [
+  ['More than six months of advance rent requested', 30],
+  ['Open duplicate-listing flag', 20],
+  ['No completed physical inspection', 20],
+  ['Landlord identity not checked in person', 15],
+  ['Water and electricity not confirmed on site', 10],
+  ['Unresolved renter report', 10],
+  ['Rent flagged as outside the area benchmark', 5],
+];
+
+export function HowVerificationWorksPage() {
+  return (
+    <>
+      <VerificationStory headingLevel="h1" />
+      <div className="prose">
+        <h2 id="inspection-standards">Inspection standards</h2>
+        <p>An inspector visits the property and must record all five checks, with written notes, before the listing can go to an administrator:</p>
+        <ul>
+          <li>The premises match the photos.</li>
+          <li>Electricity meter and running water were tested on site.</li>
+          <li>The landlord&apos;s identity was checked in person.</li>
+          <li>The requested advance is within the six-month policy.</li>
+          <li>No duplicate listing was found.</li>
+        </ul>
+        <p>If a check fails, the listing goes back to the landlord with the reason. Only an administrator can publish a listing.</p>
+
+        <h2 id="trust-score">How the trust score is calculated</h2>
+        <p>Every listing starts at 100. Points come off for what is recorded, and the listing page shows each deduction.</p>
+        <table>
+          <thead><tr><th scope="col">Finding</th><th scope="col">Deduction</th></tr></thead>
+          <tbody>
+            {DEDUCTIONS.map(([label, points]) => <tr key={label}><td>{label}</td><td>−{points}</td></tr>)}
+          </tbody>
+        </table>
+        <p>85 and above is low risk, 60 to 84 is medium risk, and below 60 is high risk. The score is an estimate, not a guarantee of safety.</p>
+
+        <h2>The six-month advance policy</h2>
+        <p>RentSafe flags any request above six months of advance rent. This is a platform rule, not legal advice.</p>
+        <p><Link className="btn btn--primary" to="/browse">Browse verified homes</Link></p>
+      </div>
+    </>
+  );
+}
+
+export function SupportPage() {
+  return (
+    <div className="prose">
+      <h1>Help desk</h1>
+      <p>For emergencies, contact local emergency services first.</p>
+      <h2>Report a problem with a listing</h2>
+      <p>Renters can send a report with evidence. Each report gets a case reference, and you can follow its status.</p>
+      <p><Link className="btn btn--primary" to="/renter/reports">Report a problem</Link></p>
+      <h2>Before you pay anyone</h2>
+      <ul>
+        <li>RentSafe does not take payments, hold money or charge viewing fees.</li>
+        <li>See the home in person and check the meters before you pay.</li>
+        <li>Get the advance terms in writing.</li>
+      </ul>
+      <h2>Account problems</h2>
+      <p>If you cannot sign in, <Link to="/forgot-password">reset your password</Link>.</p>
+    </div>
+  );
+}
+
+export function TermsPage() {
+  return (
+    <div className="prose">
+      <h1>Privacy &amp; terms</h1>
+      <h2>What we keep</h2>
+      <ul>
+        <li>Your name, email, optional phone number and account type. Your password is stored only as a hash.</li>
+        <li>What you do on RentSafe: saved homes, viewing requests, questions, listings, reports and the files you upload.</li>
+        <li>Inspection and moderation decisions, with who made them and when.</li>
+      </ul>
+      <h2>Who sees it</h2>
+      <ul>
+        <li>A landlord sees your phone number and message when you request a viewing, and your name and email when you ask a question.</li>
+        <li>Photos of a verified listing are public. Identity documents, inspection evidence and report evidence are not.</li>
+        <li>Administrators see reports and moderation records.</li>
+      </ul>
+      <h2>Cookies</h2>
+      <p>We use one cookie to keep you signed in and one to protect forms from forged requests. There are no advertising cookies.</p>
+      <h2>Using RentSafe</h2>
+      <ul>
+        <li>Verification records what was checked on a given day. It lowers risk but does not guarantee a property or a person.</li>
+        <li>RentSafe is not a party to your tenancy and does not handle rent, deposits or fees.</li>
+        <li>The handover tool is a simulation. No real money moves.</li>
+        <li>Listings marked “Sample listing” are for demonstration and cannot be rented.</li>
+        <li>Landlords must list only property they own or are authorised to let.</li>
+      </ul>
+    </div>
+  );
+}
+
+export function NotFoundPage() {
+  return (
+    <div className="prose">
+      <h1>Page not found</h1>
+      <p>The address may be wrong, or the page may have moved.</p>
+      <p><Link className="btn btn--primary" to="/browse">Browse homes</Link></p>
+    </div>
+  );
+}

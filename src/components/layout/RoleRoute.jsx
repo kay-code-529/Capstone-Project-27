@@ -10,9 +10,9 @@ export default function RoleRoute({ allow = [], children }) {
 
   useEffect(() => {
     if (status === 'anonymous' && location.pathname !== '/login') {
-      navigate('/login', { replace: true, state: { from: location.pathname } });
+      navigate('/login', { replace: true, state: { from: location.pathname + location.search } });
     }
-  }, [status, location.pathname, navigate]);
+  }, [status, location.pathname, location.search, navigate]);
 
   if (status === 'loading') {
     return (

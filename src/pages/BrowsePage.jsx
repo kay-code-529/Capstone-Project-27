@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useAutoAnimate } from '@formkit/auto-animate/react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowRight, ChevronLeft } from 'lucide-react';
 import Button from '../components/ui/Button.jsx';
 import Card from '../components/ui/Card.jsx';
 import ErrorState from '../components/ui/ErrorState.jsx';
-import Field from '../components/ui/Field.jsx';
 import Skeleton from '../components/ui/Skeleton.jsx';
-import FilterPanel from '../components/properties/FilterPanel.jsx';
+import FilterPanel, { ActiveChips } from '../components/properties/FilterPanel.jsx';
 import PropertyCard from '../components/properties/PropertyCard.jsx';
 import { useProperties } from '../features/properties/useProperties.js';
 import { useSaveToggle } from '../features/renter/useSavedHomes.js';
@@ -36,6 +35,13 @@ const SORT_OPTIONS = [
   ['newest', 'Newest'],
 ];
 
+const QUICK_FILTERS = [
+  ['All listings', EMPTY_FILTERS],
+  ['Low scam risk', { ...EMPTY_FILTERS, maxRisk: 'low' }],
+  ['ID checked', { ...EMPTY_FILTERS, verification: 'idChecked' }],
+  ['Meters tested', { ...EMPTY_FILTERS, verification: 'metersTested' }],
+];
+
 function normaliseType(type) {
   return type === 'Apartment' ? 'Apartment / Flat' : type || '';
 }
@@ -59,6 +65,12 @@ function pageFromParams(params) {
   return Number.isInteger(value) && value > 0 ? value : 1;
 }
 
+/** At most five page numbers, centred on the current page. */
+function pageWindow(page, total) {
+  const start = Math.max(1, Math.min(page - 2, total - 4));
+  return Array.from({ length: Math.min(5, total) }, (_, index) => start + index);
+}
+
 export default function BrowsePage() {
   const { savedIds, toggle, error: saveError } = useSaveToggle();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -77,6 +89,7 @@ export default function BrowsePage() {
 
   const areas = facets?.areas ?? [];
   const typeCounts = facets?.types ?? {};
+  const activeCount = FILTER_KEYS.filter((key) => filters[key] !== EMPTY_FILTERS[key]).length;
 
   const totalItems = pagination?.totalItems ?? 0;
   const totalPages = pagination?.totalPages ?? 0;
@@ -124,128 +137,171 @@ export default function BrowsePage() {
   const rangeEnd = Math.min(displayPage * PAGE_SIZE, totalItems);
 
   return (
-    <div className="container browse-page section stack">
-      <ActionError error={saveError} />
-      <header className="browse-page__heading">
-        <h1>Rental Listings in Greater Accra</h1>
-        <p>Compare inspected homes, landlord checks, and clearly marked audit risks.</p>
-        <p className="browse-page__meta">Sample listings · Updated today</p>
-      </header>
-
-      <div className="browse-toolbar cluster">
-        <button
-          type="button"
-          className="btn btn--secondary btn--sm browse-toolbar__toggle"
-          aria-expanded={filtersOpen}
-          aria-controls="browse-filters"
-          onClick={() => setFiltersOpen((open) => !open)}
-        >
-          Filters
-        </button>
-        <strong>{isLoading ? 'Loading rentals' : `Showing ${totalItems} rentals`}</strong>
-        {!isLoading && (
-          <span>{`Showing ${rangeStart} - ${rangeEnd} of ${totalItems} rentals`}</span>
-        )}
-        <Field label="Sort by:" htmlFor="browse-sort" className="browse-toolbar__sort">
-          <select id="browse-sort" value={sort} onChange={(event) => changeSort(event.target.value)}>
-            {SORT_OPTIONS.map(([value, label]) => (
-              <option key={value} value={value}>{label}</option>
-            ))}
-          </select>
-        </Field>
-      </div>
-
-      <div className="browse-layout">
-        <aside id="browse-filters" className={`browse-filters ${filtersOpen ? 'browse-filters--open' : ''}`} aria-label="Property filters">
-          <FilterPanel
-            filters={filters}
-            onChange={applyFilters}
-            onClear={clearFilters}
-            resultCount={totalItems}
-            areas={areas}
-            typeCounts={typeCounts}
-          />
-        </aside>
-
-        <div className="browse-results" ref={resultsRef} aria-busy={isFetching ? 'true' : undefined}>
-          {isLoading ? (
-            <div className="browse-results__loading" role="status" aria-label="Loading rental listings">
-              <div className="grid-3 browse-grid" aria-hidden="true">
-                {Array.from({ length: 6 }, (_, index) => (
-                  <Card key={index} className="property-card property-card--skeleton">
-                    <Skeleton lines={5} />
-                  </Card>
-                ))}
-              </div>
+    <>
+      <div className="page-header">
+        <div className="container">
+          <nav className="breadcrumb" aria-label="Breadcrumb">
+            <Link to="/">Home</Link><span aria-hidden="true">›</span><span aria-current="page">Browse Listings</span>
+          </nav>
+          <div className="page-header__row">
+            <div>
+              <h1>Rental Listings in Greater Accra</h1>
+              <p>Compare inspected homes, landlord checks, and clearly marked audit risks.</p>
             </div>
-          ) : isError ? (
-            <ErrorState
-              title="Rental listings could not be loaded"
-              body={error?.message || 'Check your connection and try again.'}
-              retry={<Button variant="secondary" onClick={() => refetch()}>Try again</Button>}
-            />
-          ) : results.length > 0 ? (
-            <div className="grid-3 browse-grid">
-              {results.map((property) => (
-                <PropertyCard
-                  key={property.id}
-                  property={property}
-                  isSaved={savedIds.has(property.id)}
-                  onSave={toggle}
-                />
-              ))}
-            </div>
-          ) : (
-            <div className="empty-state" role="status">
-              <h2>No homes match yet</h2>
-              <p>Try widening your budget or removing a filter to see more sample listings.</p>
-              <div className="cluster">
-                <Button
-                  variant="secondary"
-                  onClick={() => applyFilters({ ...filters, minPrice: '', maxPrice: '' })}
-                >
-                  Increase your budget range.
-                </Button>
-                <Button
-                  variant="secondary"
-                  onClick={() => applyFilters({ ...filters, bedrooms: 'any' })}
-                >
-                  Try fewer bedrooms or clear this filter.
-                </Button>
-                <Button onClick={clearFilters}>Clear filters and search</Button>
-              </div>
-            </div>
-          )}
+            {results.some((property) => property.isSample) && (
+              <span className="page-header__chip">Includes sample listings</span>
+            )}
+          </div>
         </div>
       </div>
 
-      {!isLoading && totalPages > 1 && (
-        <nav className="browse-pagination cluster" aria-label="Pagination">
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={displayPage <= 1 || isFetching}
-            onClick={() => goToPage(displayPage - 1)}
-            aria-label="Previous page"
-          >
-            <ChevronLeft size={16} aria-hidden="true" /> Previous
-          </Button>
-          <span>Page {displayPage} of {totalPages}</span>
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={displayPage >= totalPages || isFetching}
-            onClick={() => goToPage(displayPage + 1)}
-            aria-label="Next page"
-          >
-            Next <ChevronRight size={16} aria-hidden="true" />
-          </Button>
-        </nav>
-      )}
+      <div className="container browse-page">
+        <ActionError error={saveError} />
 
-      <p className="browse-page__note">
-        Trust scores are demonstration estimates derived from the sample records. Confirm current conditions before committing to any rental.
-      </p>
-    </div>
+        <div className="quick-filters" role="group" aria-label="Quick filters">
+          {QUICK_FILTERS.map(([label, preset]) => (
+            <button
+              key={label}
+              type="button"
+              className="quick-filter"
+              aria-pressed={FILTER_KEYS.every((key) => filters[key] === preset[key])}
+              onClick={() => applyFilters(preset)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="browse-layout">
+          <aside id="browse-filters" className={`browse-filters ${filtersOpen ? 'browse-filters--open' : ''}`} aria-label="Property filters">
+            <FilterPanel
+              filters={filters}
+              onChange={applyFilters}
+              onClear={clearFilters}
+              onApply={() => setFiltersOpen(false)}
+              areas={areas}
+              typeCounts={typeCounts}
+            />
+          </aside>
+
+          <div className="browse-results" ref={resultsRef} aria-busy={isFetching ? 'true' : undefined}>
+            <div className="browse-toolbar">
+              <button
+                type="button"
+                className="btn btn--secondary btn--sm browse-toolbar__toggle"
+                aria-expanded={filtersOpen}
+                aria-controls="browse-filters"
+                onClick={() => setFiltersOpen((open) => !open)}
+              >
+                Filters{activeCount > 0 ? ` (${activeCount})` : ''}
+              </button>
+              <strong role="status">{isLoading ? 'Loading rentals' : `Showing ${totalItems} rentals`}</strong>
+              <ActiveChips filters={filters} onChange={applyFilters} />
+              <label className="browse-toolbar__sort">
+                <span>Sort by:</span>
+                <select value={sort} onChange={(event) => changeSort(event.target.value)}>
+                  {SORT_OPTIONS.map(([value, label]) => (
+                    <option key={value} value={value}>{label}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            {isLoading ? (
+              <div className="browse-results__loading" role="status" aria-label="Loading rental listings">
+                <div className="browse-grid" aria-hidden="true">
+                  {Array.from({ length: 6 }, (_, index) => (
+                    <Card key={index} className="property-card property-card--skeleton">
+                      <Skeleton lines={5} />
+                    </Card>
+                  ))}
+                </div>
+              </div>
+            ) : isError ? (
+              <ErrorState
+                title="Rental listings could not be loaded"
+                body={error?.message || 'Check your connection and try again.'}
+                retry={<Button variant="secondary" onClick={() => refetch()}>Try again</Button>}
+              />
+            ) : results.length > 0 ? (
+              <div className="browse-grid">
+                {results.map((property) => (
+                  <PropertyCard
+                    key={property.id}
+                    property={property}
+                    isSaved={savedIds.has(property.id)}
+                    onSave={toggle}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="empty-state" role="status">
+                <h2>No homes match yet</h2>
+                <p>Try widening your budget or removing a filter to see more listings.</p>
+                <div className="cluster">
+                  <Button
+                    variant="secondary"
+                    onClick={() => applyFilters({ ...filters, minPrice: '', maxPrice: '' })}
+                  >
+                    Increase your budget range.
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    onClick={() => applyFilters({ ...filters, bedrooms: 'any' })}
+                  >
+                    Try fewer bedrooms or clear this filter.
+                  </Button>
+                  <Button onClick={clearFilters}>Clear filters and search</Button>
+                </div>
+              </div>
+            )}
+
+            {!isLoading && totalItems > 0 && (
+              <div className="browse-pagination">
+                <span>Showing {rangeStart} - {rangeEnd} of {totalItems} rentals</span>
+                {totalPages > 1 && (
+                  <nav aria-label="Pagination">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={displayPage <= 1 || isFetching}
+                      onClick={() => goToPage(displayPage - 1)}
+                      aria-label="Previous page"
+                    >
+                      <ChevronLeft size={16} aria-hidden="true" />
+                    </Button>
+                    {pageWindow(displayPage, totalPages).map((value) => (
+                      <Button
+                        key={value}
+                        variant={value === displayPage ? 'primary' : 'secondary'}
+                        size="sm"
+                        aria-label={`Page ${value}`}
+                        aria-current={value === displayPage ? 'page' : undefined}
+                        onClick={() => goToPage(value)}
+                      >
+                        {value}
+                      </Button>
+                    ))}
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={displayPage >= totalPages || isFetching}
+                      onClick={() => goToPage(displayPage + 1)}
+                      aria-label="Next page"
+                    >
+                      Next <ArrowRight size={16} aria-hidden="true" />
+                    </Button>
+                  </nav>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <p className="browse-page__note">
+          Trust scores are estimates calculated from each listing&apos;s record. Confirm current conditions before committing to any rental.
+        </p>
+      </div>
+    </>
   );
 }

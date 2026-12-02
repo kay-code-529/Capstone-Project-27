@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { LockKeyhole } from 'lucide-react';
 import Button from '../../components/ui/Button.jsx';
 import Field from '../../components/ui/Field.jsx';
+import IconInput from '../../components/ui/IconInput.jsx';
 import { authErrorMessage, authFieldErrors, useAuth } from '../../features/auth/useAuth.js';
 import { validateResetPassword } from '../../utils/validation.js';
 
@@ -48,7 +50,7 @@ export default function ResetPasswordPage() {
 
   if (done) {
     return (
-      <div className="container section auth-page">
+      <div className="section auth-page auth-page--narrow">
         <div className="auth-card stack" role="status">
           <p className="eyebrow">Password updated</p>
           <h1>Your password has been changed</h1>
@@ -61,7 +63,7 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <div className="container section auth-page">
+    <div className="section auth-page auth-page--narrow">
       <div className="auth-card stack">
         <p className="eyebrow">Secure recovery</p>
         <h1>Set a new password</h1>
@@ -70,10 +72,10 @@ export default function ResetPasswordPage() {
         <form className="stack" onSubmit={submit} noValidate>
           {formError && <p className="auth-card__notice" role="alert">{formError}</p>}
           <Field label="New password" htmlFor="reset-password" hint="Use at least 12 characters; avoid your name or phone number." error={errors.password}>
-            <input id="reset-password" type="password" value={values.password} onChange={(event) => set('password', event.target.value)} />
+            <IconInput icon={LockKeyhole} reveal autoComplete="new-password" type="password" value={values.password} onChange={(event) => set('password', event.target.value)} />
           </Field>
           <Field label="Confirm password" htmlFor="reset-confirm" hint="Both passwords must match." error={errors.confirm}>
-            <input id="reset-confirm" type="password" value={values.confirm} onChange={(event) => set('confirm', event.target.value)} />
+            <IconInput icon={LockKeyhole} reveal autoComplete="new-password" type="password" value={values.confirm} onChange={(event) => set('confirm', event.target.value)} />
           </Field>
           <Button type="submit" loading={submitting}>Save new password</Button>
           <p><Link to="/login">Back to log in</Link></p>
