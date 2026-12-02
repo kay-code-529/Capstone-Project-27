@@ -1,8 +1,9 @@
-import { motion, useReducedMotion } from 'motion/react';
+import { useReducedMotion } from 'motion/react';
+import * as m from 'motion/react-m';
 
 export default function Reveal({ as: Tag = 'div', children, delay = 0, ...props }) {
   const reduceMotion = useReducedMotion();
-  const Component = motion[Tag] || motion.div;
+  const Component = m[Tag] || m.div;
 
   if (reduceMotion) {
     const Plain = Tag;

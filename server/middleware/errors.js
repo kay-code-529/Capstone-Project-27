@@ -24,7 +24,10 @@ export function errorHandler(error, req, res, next) {
     Number.isInteger(error.status) && error.status >= 400 && error.status < 600
       ? error.status
       : 500;
-  let code = error.code || (status === 500 ? 'INTERNAL_ERROR' : 'REQUEST_FAILED');
+  let code =
+    status === 500 && !error.expose
+      ? 'INTERNAL_ERROR'
+      : error.code || (status === 500 ? 'INTERNAL_ERROR' : 'REQUEST_FAILED');
   let message =
     status === 500 && !error.expose ? 'Unexpected server error' : error.message;
 

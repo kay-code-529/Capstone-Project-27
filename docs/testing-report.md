@@ -39,3 +39,175 @@ Preview target: `http://127.0.0.1:4173` (production build via `npm.cmd run previ
 - No real payments/auth/verification/backend; demo data only.
 - Manual cross-browser/device/accessibility QA not executed by human tester.
 - Fresh human reviewer signoff not completed.
+
+## Full-stack phase execution evidence (in progress)
+
+The earlier results in this report are historical evidence for the frontend-only prototype at commit `5f4a4a1`. Full-stack execution began after PM approval.
+
+### Task 1 — tooling, env contract, API client, health endpoint
+
+- Commits: `5b63a98`, then fix commit `a84eb28`.
+- Reviewer verdict: **APPROVE** after one REQUEST CHANGES cycle.
+- `npm.cmd run test:api` → 3 files, 7 tests passed.
+- `npm.cmd test -- --run` → 18 files, 64 tests passed.
+- `npm.cmd run build` → exit 0; existing >500 kB chunk warning remains (507.03 kB, gzip 157.45 kB).
+- `git diff --check` → exit 0.
+- Runtime smoke with no `.env` → HTTP 200 `{"status":"ok","database":"unavailable"}`.
+- Runtime smoke with temporary `.env` `PORT=3103` → server started on that port; file removed and never committed.
+- `npm.cmd audit --json` → 7 moderate, 0 high, 0 critical, exit 1; unresolved by design, logged in `docs/qa/bug-log.md`.
+
+### Task 2 — shared policy, models, migrations, seeders
+
+- Commits: `781560a`, `dbc32df` (`fix: harden Task 2 schema guard, model scopes, and seed rollback`), and `7dfe2e5` (`fix: add immutable demo seed discriminator`).
+- First reviewer verdict: **REQUEST CHANGES** for a disposable-DB guard that was too permissive, missing default scopes to hide `passwordHash`/`tokenHash`, and a seed rollback that recomputed IDs from mutable seed source.
+- Second reviewer verdict: **REQUEST CHANGES** because `createdAt: SEEDED_AT` alone could delete unrelated rows stamped with the same timestamp, and the ID-independence test called `Set.has(undefined)` and always passed.
+- Third/final reviewer verdict: **APPROVE**. All prior code-level findings are fixed; no new correctness, security, data, test, or clarity defects were found in the reviewed files. A clean locked-install rerun remains an open item for final signoff.
+- Final fix adds exported `DEMO_ID_PREFIX = '00000000'`, prefixed deterministic demo UUIDs, and `Op.like` prefix predicates alongside `createdAt` in every `down()` `bulkDelete`; savedProperties uses `userId`, all other tables use `id`.
+- `npm.cmd test -- --run shared` → 2 files, 11 tests passed.
+- `npm.cmd test -- --run src/utils/propertyUtils.test.js` → 1 file, 8 tests passed.
+- `npm.cmd test -- --run` → 20 files, 75 tests passed.
+- `npm.cmd run test:api` after final fix → 6 files passed; 15 tests passed, 1 skipped out of 16. The skipped test is the DB-backed schema suite; `TEST_DATABASE_URL set: False`.
+- `npm.cmd run test:api` had one intermediate failure caused by an expected rollback-order mismatch; the expectation was corrected to the actual reverse `INSERT_ORDER` and the rerun passed.
+- `npm.cmd run build` after final fix → Vite 7.1.12, 2690 modules transformed; `dist/assets/index-DiZAfCHJ.js` 512.51 kB, gzip 161.52 kB; existing >500 kB chunk warning remains.
+- `git diff --check` → no whitespace errors; only LF-to-CRLF warnings; staged check produced no output.
+- **Database-backed schema suite SKIPPED** because `TEST_DATABASE_URL` is unavailable. Migrations and seeders are written but not runtime-verified against PostgreSQL.
+- Environment note: PM explicitly approved the local Vite 7 / Vitest 3 / Rollup WASM workaround after Windows Application Control blocked a native binding. `package.json` and `package-lock.json` remain unchanged; committed manifests declare Vite 8 / Vitest 5. A locked-install rerun is still required before final signoff.
+
+### Task 3 — authentication, sessions, CSRF, validation, and RBAC
+
+- Commits: `ef3e057` (`feat: add secure sessions, RBAC, CSRF, and password reset`) and `20a83bd` (`fix: clear logout session cookie with matching attributes`).
+- First reviewer verdict: **REQUEST CHANGES** because logout cleared the session cookie without matching `httpOnly`/`sameSite`/`secure` attributes. All other reviewed Task 3 categories were clean; missing PG `sessions` table migration remains tracked as BL-011 for deployment prep.
+- Fix centralizes cookie options via `baseSessionCookieOptions()`/`sessionCookieOptions()` and clears with matching attributes.
+- Fresh re-review verdict: **APPROVE**. No blocking correctness, security, data, test, or clarity findings. Non-blocking notes remain: no session-ID regeneration assertion, no rate-limit assertions, and the BL-011 PG `sessions` migration for deployment prep.
+- TDD red step: targeted auth/middleware tests failed with missing-module errors; after implementation, 2 files / 18 tests passed.
+- `npm.cmd run test:api` → 8 files passed; 33 tests passed, 1 skipped out of 34. The single skip is the DB-backed schema suite (`TEST_DATABASE_URL` absent).
+- `npm.cmd test -- --run` → 20 files, 75 tests passed.
+- `npm.cmd run build` → exit 0; 512.51 kB chunk warning remains under the approved local toolchain.
+- `git diff --check` → no whitespace errors; only LF-to-CRLF conversion warnings.
+- `npm.cmd ls vite vitest rollup --depth=0` exited 1 with `ELSPROBLEMS` because the approved local workaround versions intentionally do not satisfy committed manifest ranges; manifests remain unchanged.
+- Known deployment limitation: the PostgreSQL session store uses `createTableIfMissing: false`; a `sessions` table must be provisioned before real deployment. No migration was added in Task 3.
+
+### Task 4 — property discovery and explainable trust API
+
+- Commits: `78af7b7` (`feat: add property discovery and explainable trust API`) and `d09f31a` (`fix: sort properties chronologically and remove duplicate trust wiring`).
+- First reviewer verdict: **REQUEST CHANGES** because `sort=newest` compared stringified `Date` objects lexicographically, and an unused default trust-service factory duplicated wiring. All other reviewed Task 4 categories were clean.
+- Fix compares numeric timestamps, sorts invalid/missing dates last, adds `Date` and ISO regression tests, and removes the unused trust factory.
+- Fresh re-review verdict: **APPROVE**. No correctness, security, or data findings. Non-blocking test note: the sort tests do not yet cover missing dates, invalid dates, or equal timestamps; add those in Task 12 if time permits.
+- TDD red phase failed with a missing `../services/propertyService.js` module; one intermediate expectation was corrected from 100/Low to 55/High because a newly submitted listing correctly deducts for no inspection, unchecked landlord ID, and unconfirmed utilities.
+- `npm.cmd run test:api -- server/tests/properties.test.js` → 1 file, 10 tests passed.
+- `npm.cmd run test:api` → 9 files passed; 44 tests passed, 1 skipped out of 45 (DB-backed schema suite skipped).
+- `npm.cmd test -- --run` → 20 files, 75 tests passed.
+- `npm.cmd run build` → exit 0; 512.51 kB chunk warning remains under the approved local toolchain.
+- `git diff --check` → no whitespace errors; only pre-existing LF-to-CRLF warnings.
+
+### Task 5 — viewing, inspection, moderation, and report workflows
+
+- Commits: `003bded` (`feat: add viewing, inspection, moderation, and report workflows`), `07bda37` (`fix: bind workflow writes to transactions and paginate admin lists`), `768188d` (`fix: handle missing inspections and correct high-risk report counts`), and `127abb4` (`fix: repair stale report counts with locked transaction reads`). First reviewer verdict: **REQUEST CHANGES** for raw transactions passed as Sequelize options, viewing date projection on `Date` objects, ineffective transaction test assertions, and missing pagination on admin lists. The first fix attempt dropped with a network error before making changes; the retry started from clean `d09f31a`. Fixes normalize transaction options to `{ transaction: tx }`, ISO-convert `Date` viewing timestamps, make fakes record/assert option propagation, and pass `req.query` into paginated admin lists. The four original findings were verified fixed, but the fresh re-review returned **REQUEST CHANGES** for two new defects: `inspectionForTrust()` dereferenced a `null` inspection on properties with no inspection, and `resolveHighRisk` resolved reports without decrementing `property.reportCount`, leaving a stale 10-point trust deduction. A third commit, `768188d` (`fix: handle missing inspections and correct high-risk report counts`), made `inspectionForTrust()` null-safe and decremented `property.reportCount` for reports resolved by `resolveHighRisk`; two new regressions failed before the fix and pass after it. The third fresh review returned **REQUEST CHANGES**: `resolveHighRisk` still could not clear an already-stale seeded `reportCount` when no report rows existed, and `reportCount` writes used pre-transaction snapshots vulnerable to lost updates. A third fix round added `getPropertyForUpdate()` with `{ transaction: tx, lock: tx.LOCK.UPDATE }`, made `resolveHighRisk` always write `reportCount: 0` after resolving its transaction-scoped report list, and added three regressions. The fourth review was performed directly in the main session because the reviewer subagent hit the OpenCode free usage limit: verdict **APPROVE**. No blocking correctness, RBAC, concurrency, audit, state-machine, projection, or test defects remained. Non-blocking: DB-backed verification still awaits `TEST_DATABASE_URL`; the large-chunk warning persists under the approved local toolchain.
+- `npm.cmd run test:api -- server/tests/workflows.test.js` → 13 tests passed on the initial implementation; 18 after round-1 fixes; 20 after round-2 fixes; 23 after round-3 fixes (stale-count reset, locked increment, locked decrement — all three proven failing before the source fix).
+- `npm.cmd run test:api` → 10 files passed; 59 tests passed, 1 skipped out of 60 on the initial implementation; 64 passed/1 skipped after round 1; 66 passed/1 skipped after round 2; 69 passed/1 skipped after round 3 (DB-backed schema suite skipped because `TEST_DATABASE_URL` is absent).
+- `npm.cmd test -- --run` → 20 files, 75 tests passed on both the initial implementation and the fix commit.
+- `npm.cmd run build` → exit 0; 2690 modules transformed; pre-existing >500 kB chunk warning remains under the approved local toolchain.
+- `git diff --check` → no whitespace errors; only pre-existing LF-to-CRLF normalization warnings.
+
+### Task 6 — uploads, notifications, saved homes, and escrow simulation APIs
+
+- Commit: `3b6a79f` (`feat: add uploads, notifications, saved homes, and escrow simulation`). Fresh review returned **REQUEST CHANGES**: the idempotency replay path queried the same PostgreSQL transaction after a unique-constraint violation (`25P02 current transaction is aborted`), so same-key replay/different-payload 422 would surface as 500 in production. Fix commit `0782b51` (`fix: keep escrow idempotency replay usable after unique-key conflict`) uses Sequelize's savepoint/null-PK handling (`exception: true`, `returning: true`) and adds a PostgreSQL-abort regression that failed with 500 before the fix. The fourth review attempt hit the OpenCode free usage limit, so the re-review was performed directly in the main session: verdict **APPROVE**. The savepoint/null-primary-key handling matches Sequelize v6 `findOrCreate` semantics, the abort regression genuinely failed before the fix, and all suites passed cleanly when run serially. Non-blocking: one earlier parallel run hit a pre-existing 5 s timeout flake in a frontend test; the serial rerun passed.
+- TDD red step: `npm.cmd run test:api -- server/tests/support.test.js` failed with `Cannot find module '../services/mediaService.js'` before implementation.
+- `npm.cmd run test:api -- server/tests/support.test.js` → 1 file, 10 tests passed initially; 11 tests passed after the fix.
+- `npm.cmd run test:api` → 11 files passed; 79 tests passed, 1 skipped out of 80 initially; 80 passed, 1 skipped out of 81 after the fix (DB-backed schema suite skipped because `TEST_DATABASE_URL` is absent).
+- `npm.cmd test -- --run` → 20 files, 75 tests passed (frontend/shared config).
+- `npm.cmd run build` → exit 0; 2690 modules transformed; pre-existing >500 kB chunk warning remains under the approved local toolchain.
+- `git diff --check` → no whitespace errors; only LF-to-CRLF normalization warnings.
+- Only `server/` files plus `docs/api-contract.md` were committed; all main-session docs remain unstaged.
+
+### Task 7 — expanded design system and accessible primitives
+
+- Commit: `3f63530` (`feat: expand accessible design system primitives`). Fresh reviewer verdict: **APPROVE**. All 16 files were in scope, confirmed Figma token values preserved, accessibility wiring (aria-busy/label/describedby/focus return/Escape/reduced motion) verified, no TS/Tailwind leakage, and no new dependency.
+- TDD red step: `npm.cmd test -- --run src/components/ui` failed to resolve `./Tabs.jsx` before implementation.
+- `npm.cmd test -- --run src/components/ui` → 1 file, 13 tests passed.
+- `npm.cmd test -- --run` → 20 files, 85 tests passed.
+- `npm.cmd run build` → exit 0; 2744 modules transformed; `dist/assets/index-p2chTenK.css` 24.25 kB, `dist/assets/index-DGExIsu3.js` 552.60 kB; existing >500 kB chunk warning remains.
+- `git diff --check` → no whitespace errors; only LF-to-CRLF normalization warnings.
+- Only 16 `src/` files were committed; all docs remain untouched and unstaged.
+- Note: the plan named `react-select`/`react-tooltip`, which are not installed; the implementation used already-installed `@radix-ui/react-select` and `@radix-ui/react-tooltip` without adding dependencies.
+
+### Task 8 — API-backed auth session, route guards, About/Team page
+
+- Commit: `b81a69d` (`feat: connect auth UI to sessions and add About page`). Fresh reviewer verdict: **REQUEST CHANGES**.
+- Blocking findings: `RoleRoute` loops authenticated wrong-role users back to `/login`; `SignupPage` added `noValidate` without checking the Terms checkbox; `logout` clears the cached user even when the API logout fails; the initial `/api/auth/me` can race and overwrite the cache after login/logout; the legacy `signIn` helper can forge authenticated role state without an API call; tests omit `X-XSRF-TOKEN` and the "demo switcher never logs in" invariant.
+- Process note: the earlier statement that docs were untouched was inaccurate. Main-session docs are uncommitted/unstaged and updated only here; no docs were staged or committed by the Task 8 agent.
+- TDD red step: targeted auth/About tests failed with 6 files / 14 tests failing before implementation.
+- Targeted tests after implementation → 6 files, 21 tests passed.
+- `npm.cmd test -- --run` → 23 files, 102 tests passed.
+- `npm.cmd run build` → exit 0; 2792 modules transformed; 596.33 kB main chunk warning remains.
+- `git diff --check` → no whitespace errors; only LF-to-CRLF normalization warnings.
+- Only `src/` files were committed; all docs remain uncommitted and unstaged.
+- Fix commit: `90a0989` (`fix: address Task 8 review findings`), 9 `src/` files only. It adds an authenticated wrong-role access-denied panel, enforces Terms acceptance before registration, retains the server session when logout fails, removes the legacy `signIn`/`setRole` seams, cancels in-flight session queries around login/logout, and adds CSRF/demo-prefill/race regressions.
+- Fresh re-review of `b81a69d..90a0989` returned **REQUEST CHANGES**: the retained-session half of the logout fix was correct, but no production component rendered `logoutError`, both race tests still passed with `cancelQueries` removed, and the unused `localStorage` session helpers remained.
+- Second fix commit: `f034442` (`fix: surface logout failures and harden auth race tests`), 6 `src/` files only. `SiteHeader` and `AccountPage` now render `logoutError` in a `role="alert"` notice; the dead `SESSION_KEY`/`loadSession`/`saveSession`/`resetSession` exports are deleted; a `SiteHeader` regression proves a failed sign-out keeps the session and shows the error; the two `/me` race tests now flush the stale response with `act` and assert the query cache directly.
+- Red-step proof: with both `cancelQueries` calls commented out, the delay tests failed (`anonymous` received `authenticated` for logout; the login test asserted `null` against the cached user) and passed again once the guards were restored.
+- `npm.cmd test -- --run src/components/layout/SiteHeader.test.jsx` → 1 test passed.
+- `npm.cmd test -- --run src/state/AuthProvider.test.jsx` → 1 file, 9 tests passed.
+- `npm.cmd test -- --run` after the second fix → 24 files, 108 tests passed, exit 0.
+- `npm.cmd run build` after the second fix → exit 0; 2792 modules transformed; `dist/assets/index-BBCXokr8.js` 596.89 kB, gzip 188.91 kB; existing >500 kB chunk warning remains.
+- `git diff --check` → no whitespace errors; only LF-to-CRLF normalization warnings.
+- The independent re-review of `90a0989..f034442` did not complete (OpenCode free usage limit, 2026-12-02). Claude Code then reviewed the diff inline in the main session; this is **not** a fresh-reviewer verdict. Finding: the logout race test detected a removed `cancelQueries` guard only intermittently (one pass, one failure), so the red-step proof above was timing-dependent for logout.
+- Third fix commit: `57926d8` (`test: make the logout /me race regression deterministic`). It asserts the query cache directly; with only the logout guard removed the test fails, and with it restored `AuthProvider.test.jsx` passes 9 of 9. No other blocking finding.
+
+### Task 9 — homepage and nine-scene walkthrough
+
+- Commit: `ce3e3bb` (`feat: upgrade homepage with cinematic nine-scene walkthrough`), `src/` only. The fresh reviewer subagent could not run (OpenCode free usage limit, 2026-12-02), so the review was performed directly in the main session; verdict **APPROVE**. No blocking correctness, security, accessibility, or test findings. The nine scenes, transcript, controls, reduced-motion fallback, API-backed featured cards with skeleton/error/empty states, and lazy GSAP/Lenis chunks were all verified.
+- Re-verified at `ce3e3bb`: `npm.cmd test -- --run` → 24 files, 118 tests passed, exit 0; `npm.cmd run build` → exit 0, 2809 modules, lazy GSAP/ScrollTrigger/Lenis chunks present, main chunk 606.62 kB with the existing warning.
+- TDD red step: 11 of 16 targeted tests failed before implementation.
+- `npm.cmd test -- --run` → 24 files, 118 tests passed, exit 0.
+- `npm.cmd run test:api` → 11 files, 80 passed, 1 SKIPPED (no `TEST_DATABASE_URL`), exit 0.
+- `npm.cmd run build` → exit 0; 2809 modules; main chunk 606.62 kB (gzip 192.50 kB), up from 596.89 kB; >500 kB warning remains. GSAP 71.28 kB, ScrollTrigger 44.09 kB, and Lenis 21.73 kB are separate lazy chunks.
+- Automated browser smoke (headless Chrome, built app, stubbed API responses, homepage only) at 320/768/1024/1440 → no horizontal overflow, no console errors apart from the expected 401 from `/api/auth/me`; the walkthrough advanced to scene 2. Reduced motion: no Lenis, no Play button, all content visible. API 503: error state with retry. Lenis removed after leaving the page.
+- Not verified: featured listings against a real database; any human QA.
+- Deviation: `PropertyCard.jsx` (outside the Task 9 file list) now prefers the API trust report; `useCinematicMotion.js` was added to hold the lazy GSAP/Lenis code.
+
+### Tasks 10 and 11 — discovery, detail and role dashboards
+
+- Commits: `3f13401`, `f1142f2`, `d52b728` (Task 10) and `1a3f480` (Task 11). Reviewed inline in the main session; **not** a fresh-reviewer verdict.
+
+### Server corrections found while reviewing Tasks 10 and 11
+
+- Commit: `8c659a9`. Each defect was reproduced by a failing test first (see BL-013 to BL-018).
+- `npm.cmd run test:api` → 11 files, 101 passed, 1 SKIPPED. `npm.cmd test -- --run` → 23 files, 134 passed.
+
+### Figma match and removal of prototype screens
+
+- Commit: `249d2f1`. Public, auth, renter, landlord, inspector and admin screens restyled to the Figma frames; new account, notifications, verification, help, terms and not-found pages; landlord questions; multi-select filters. The demo role switcher was removed because seeded accounts have disabled passwords.
+- `npm.cmd test -- --run` → 24 files, 135 passed. `npm.cmd run test:api` → 103 passed, 1 SKIPPED.
+- Automated browser smoke (headless Chrome, built app, **stubbed API**, 24 pages at 320/768/1024/1440): no horizontal overflow and no console errors except the expected 401 from `/api/auth/me` when signed out. It found a 107 px overflow on the listing page at 320 px, which was fixed and rechecked. Eight screens were compared with the Figma frames by eye.
+- Not copied from Figma: the "Ghana Rent Trust Index" card (no data source) and "remember me" (no server support).
+
+### Task 12 — motion, code splitting, hardening
+
+- Red step: `src/App.test.jsx` failed to load before `AppMotionProvider` existed; 4 of 5 new `server/tests/hardening.test.js` tests failed before the fixes.
+- `npm.cmd test -- --run` → 24 files, 141 passed. `npm.cmd run test:api` → 12 files, 109 passed, 1 SKIPPED (no `TEST_DATABASE_URL`).
+- `npm.cmd run coverage` → statements 37.63%, branches 76.83%, functions 74.29%, lines 37.63%. This run counts server and tooling files that the frontend suite does not execute; it is not comparable with the earlier 65.77%.
+- `npm.cmd run build` → exit 0, 3452 modules. Main chunk 640.69 kB → 451.43 kB (gzip 149.43 kB); the >500 kB warning is gone. CountChart (Recharts) 420.64 kB, GSAP 71.28 kB, ScrollTrigger 44.09 kB and Lenis 21.73 kB load only when needed.
+- All runs used the local toolchain in BL-010 (Vite 7 / Vitest 3), not the versions in `package.json`.
+- The browser smoke was repeated on this build with the same result.
+
+### Security and dependency review (Task 12, inline, not independent)
+
+| Area | Result |
+|---|---|
+| Auth, sessions | bcrypt; HttpOnly, SameSite=Lax cookies, Secure in production. Fixed: proxy trust (BL-019). Open: a password reset does not end other sessions. |
+| RBAC, ownership, CSRF | Enforced on the server and covered by tests. |
+| Rate limits | Present on auth. Added on landlord questions and reports (BL-021). Open: none on uploads or viewing requests; counters are per process. |
+| Uploads | Type and 10 MB limits; photos must be images; only verified listings' photos are public. File type is judged from extension and MIME, not file contents. |
+| Errors | Fixed: driver error codes appeared in 500 responses (BL-020). |
+| Secrets | `.env` ignored; only `.env.example` is tracked. |
+| Licences | 34 MIT, 1 BSD-2, 1 BSD-3, 1 ISC; `gsap` and `@gsap/react` use GSAP's standard no-charge licence. |
+| Dependencies | `npm audit`: 7 moderate, 0 high, 0 critical (glob, minimatch, uuid through sequelize). The offered fix downgrades Sequelize to 3.x, so it was not applied. **Not a clean audit.** |
+
+### Still required before completion
+
+- Migration up/down verification against an approved local or staging database.
+- A browser check against the real API and database (the smoke runs used stubbed responses).
+- Manual cross-browser/device/accessibility QA and final human signoff.
+
+Database-backed suites must be reported as `SKIPPED` when `TEST_DATABASE_URL` is unavailable, never as passed. No manual QA or final approval is claimed.

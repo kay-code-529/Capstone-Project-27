@@ -16,7 +16,7 @@
 
 | Area | Automated (already run) | Human verification still required |
 |---|---|---|
-| Unit/component/reducer tests | `npm.cmd test -- --run` — 17 files, 59 tests passed (2026-11-29). | Exploratory testing, usability, visual correctness, real-device behavior, accessibility judgement. |
+| Unit/component/reducer tests | `npm.cmd test -- --run` — 24 files, 141 tests passed (2026-12-02). | Exploratory testing, usability, visual correctness, real-device behavior, accessibility judgement. |
 | Production build | `npm.cmd run build` — pass; chunk-size warning documented. | Preview/hosted smoke test, SPA routing on target host, asset loading on slow networks. |
 | Coverage | `npm.cmd run coverage` — 65.77% stmts, 59.34% branches, 59.68% funcs, 70.62% lines. | Manual checks for uncovered flows (auth edge cases, signup/forgot/reset, renter/landlord/inspector/admin UI details). |
 | Responsive smoke | DevTools MCP smoke at 320/768/1024/1440 on key flows; no console errors/horizontal overflow observed. | Real Chrome/Edge/Firefox/mobile/tablet/desktop testing, touch, keyboard, zoom, orientation, assistive tech. |
@@ -102,17 +102,17 @@ Execute critical flows in each browser. Record version and OS.
 | WF-PUB-04 | Empty state | Apply restrictive filters | Clear empty state shown; reset/clear action restores results. | Pending |
 | WF-PUB-05 | Property detail | Open property card/detail | Gallery, trust report, timeline, amenities, landlord, CTA, demo disclaimers visible. | Pending |
 | WF-PUB-06 | Viewing modal validation | Open request viewing, submit invalid data | Inline errors shown; invalid request not created; entered values preserved. | Pending |
-| WF-PUB-07 | Viewing request auth guard | While signed out, submit valid request | User prompted to sign in as renter demo role; no request created. | Pending |
+| WF-PUB-07 | Viewing request auth guard | While signed out, submit valid request | User prompted to sign in with a renter account; no request created. | Pending |
 | WF-PUB-08 | Walkthrough controls | Play/pause/replay walkthrough | Controls work by mouse/touch/keyboard; captions/labels visible; respects reduced motion. | Pending |
 
-### E2. Demo auth / role switching
+### E2. Sign-in and roles
 | ID | Workflow | Expected | Status |
 |---|---|---|---|
-| WF-AUTH-01 | Login page | Form renders; demo role switcher visible and labelled as demo-only. | Pending |
-| WF-AUTH-02 | Sign in as renter | Redirect/route to renter dashboard; protected routes accessible. | Pending |
-| WF-AUTH-03 | Role switch | Switch to landlord/inspector/admin; nav and routes update appropriately. | Pending |
+| WF-AUTH-01 | Login page | Form starts empty; password can be shown and hidden. | Pending |
+| WF-AUTH-02 | Sign in as renter | Opens browse; protected routes accessible. | Pending |
+| WF-AUTH-03 | Other roles | Landlord, inspector and admin accounts open their own dashboard; other roles' pages are denied. | Pending |
 | WF-AUTH-04 | Sign out | Session cleared appropriately; protected routes redirect/guard. | Pending |
-| WF-AUTH-05 | Forgot/reset/signup demo | Forms validate and show demo-appropriate behavior; no real account creation/email. | Pending |
+| WF-AUTH-05 | Forgot/reset/signup | Accounts are created; reset needs an email provider (BL-024). | Pending |
 
 ### E3. Renter workflows
 | ID | Workflow | Expected | Status |
@@ -156,14 +156,31 @@ Execute critical flows in each browser. Record version and OS.
 
 | ID | Check | Expected | Status |
 |---|---|---|---|
-| STATE-01 | Refresh persistence | Saved state persists through reload; versioned localStorage keys used; reset behavior understood. | Pending |
+| STATE-01 | Refresh persistence (prototype) | Current prototype state persists through reload using versioned localStorage keys; reset behavior understood. Full-stack phase must verify persistence through PostgreSQL instead. | Pending |
 | STATE-02 | Invalid route | Unknown routes show helpful not-found page, no crash. | Pending |
 | STATE-03 | Direct protected URL | Visiting protected route while signed out/unauthorized redirects or blocks appropriately. | Pending |
 | STATE-04 | Console errors | No uncaught errors/warnings during normal flows. | Pending |
 | STATE-05 | Double-submit/rapid clicks | No duplicate requests/holds/notifications from rapid interaction. | Pending |
 | STATE-06 | Back/forward navigation | Browser history works across browse/detail/auth/dashboard flows. | Pending |
 
-## G. Final human signoff (pending)
+## G. Full-stack phase checks (implemented; human checks pending)
+
+| ID | Check | Expected | Status |
+|---|---|---|---|
+| FS-01 | Database persistence | Two browsers/roles see the same property, request, inspection, and notification state after refresh. | Pending |
+| FS-02 | Registration/login/logout | Real accounts persist; password is hashed; logout invalidates session; reset token is single-use. | Pending |
+| FS-03 | RBAC and ownership | Renter/landlord cannot call inspector/admin actions; landlord cannot read or mutate another landlord's property. | Pending |
+| FS-04 | Server validation | Invalid viewing date/phone, advance over policy, incomplete checklist, and invalid upload are rejected with field-level messages. | Pending |
+| FS-05 | Explainable risk | Trust report shows score, band, every deduction, and the non-guarantee disclaimer from real API data. | Pending |
+| FS-06 | Verification state machine | Landlord cannot verify; inspector cannot final-verify; admin cannot verify before completed inspection. | Pending |
+| FS-07 | Escrow simulation | Idempotency key prevents duplicate hold; UI states are labelled demonstration only. | Pending |
+| FS-08 | Media/upload | Valid media uploads appear through authorized routes; invalid type/size is rejected; storage paths are never exposed. | Pending |
+| FS-09 | API loading/error/empty | Skeletons, ErrorState with retry, and actionable EmptyState appear across discovery and dashboards. | Pending |
+| FS-10 | Animation/reduced motion | Nine-scene walkthrough, transcript, controls, and reduced-motion fallback work; no smooth-scroll hijack in dashboards. | Pending |
+| FS-11 | Responsive full-stack | Public pages and four dashboards have no overflow at 320/768/1024/1440 and remain keyboard navigable. | Pending |
+| FS-12 | Deployment readiness | Health check, migrations, env vars, rollback path, and manual QA signoff confirmed before any deploy. | Pending |
+
+## H. Final human signoff (pending)
 
 | Item | Owner | Status | Date | Notes |
 |---|---|---|---|---|

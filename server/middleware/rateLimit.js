@@ -14,6 +14,7 @@ function createRateLimit(limit, message) {
   });
 }
 
+export const contactRateLimit = createRateLimit(60, 'Too many messages. Try again later.');
 export const registerRateLimit = createRateLimit(30, 'Too many registration attempts.');
 export const loginRateLimit = createRateLimit(60, 'Too many sign-in attempts.');
 export const passwordResetRateLimit = createRateLimit(30, 'Too many reset requests.');

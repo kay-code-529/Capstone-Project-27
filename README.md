@@ -1,8 +1,8 @@
 # RentSafe Ghana
 
-A rental-property discovery and verification capstone application. The repository currently contains the completed frontend prototype; the approved direction is a full-stack React + Express + PostgreSQL application described in `docs/superpowers/specs/2026-11-30-rentsafe-fullstack-design.md`.
+A full-stack rental-property discovery and verification application (React, Express and PostgreSQL), built as a KNUST BIT 293 capstone. The design is described in `docs/superpowers/specs/2026-11-30-rentsafe-fullstack-design.md`.
 
-> Prototype disclaimer: all listings, inspection records, trust scores, accounts, reports, and escrow states are demonstration data. No real payments, identity verification, legal determinations, testimonials, statistics, or map coordinates are used.
+> Seeded listings, inspections and reviews are sample records and are labelled as such in the app. Handover is a simulation: RentSafe moves no money. Trust scores are estimates, and the six-month advance limit is platform policy, not legal advice.
 
 ## Setup
 
@@ -31,22 +31,21 @@ Copy `.env.example` to `.env` and fill values locally. Never commit `.env`. In d
 
 - `src/components/` — reusable UI, layout, property and media components
 - `src/pages/` — public and role-specific pages
-- `src/state/` — demo session and guarded application state (to be replaced by API state)
-- `src/data/` — seeded demonstration records
-- `src/services/` — current localStorage boundary (to be removed after migration)
+- `src/state/` — session state backed by the API
+- `src/data/` — seeded sample records
 - `src/utils/` — pure filtering, sorting and validation functions
 - `src/styles/` — design tokens, base styles and layout utilities
 - `docs/` — design, implementation plans, API contract, QA and project documentation
 - `server/` — Express app, environment/database config, health route and API tests
 - `src/api/` — browser API client with normalized errors
-- `shared/` — planned pure policy modules; not implemented yet
+- `shared/` — policy, trust-score and sample-record rules used by both sides
 
 ## Full-stack boundaries
 
 - Frontend-first experience: premium UI, responsive design, accessible interactions and purposeful motion.
 - Server-enforced auth/RBAC: client route guards are not security boundaries.
 - PostgreSQL persistence: no cross-user demo `localStorage`.
-- Escrow and verification remain labelled demonstrations.
+- Handover remains a labelled simulation; sample listings stay labelled.
 - No deployment, push, PR, purchase, or production data change without explicit PM approval.
 
 ## Documentation index

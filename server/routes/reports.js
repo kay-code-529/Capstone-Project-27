@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { body, param } from 'express-validator';
 import { createWorkflowController } from '../controllers/workflowController.js';
 import { requireAuth } from '../middleware/auth.js';
+import { contactRateLimit } from '../middleware/rateLimit.js';
 import { requireRole } from '../middleware/rbac.js';
 import { validate } from '../middleware/validate.js';
 
@@ -15,6 +16,7 @@ export function createReportRoutes({ workflowService }) {
 
   router.post(
     '/',
+    contactRateLimit,
     body('issueType').isString().trim().notEmpty().withMessage('issueType is required.'),
     body('description').isString().trim().notEmpty().withMessage('description is required.'),
     body('propertyId')

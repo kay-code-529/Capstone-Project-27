@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useNotifications } from '../../features/notifications/useNotifications.js';
 import { useAuth } from '../../state/AuthProvider.jsx';
+import PageTransition from '../motion/PageTransition.jsx';
 import Brand from './Brand.jsx';
 
 const ACCOUNT = ['/account', 'My account', UserRound];
@@ -88,6 +89,7 @@ export default function DashboardLayout({ role = 'renter', eyebrow = role, title
           <h1>{title}</h1>
           {lead && <p className="task-page__lead">{lead}</p>}
         </header>
+        <PageTransition>
         {aside ? (
           <div className="task-page__grid">
             <div className="task-page__main">{children}</div>
@@ -96,6 +98,7 @@ export default function DashboardLayout({ role = 'renter', eyebrow = role, title
         ) : (
           <div className="task-page__main">{children}</div>
         )}
+        </PageTransition>
         <footer className="task-page__footer">
           <Link to="/support">Help desk</Link> · <Link to="/terms">Privacy &amp; terms</Link>
         </footer>

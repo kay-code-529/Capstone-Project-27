@@ -35,7 +35,14 @@ export function createApp(options = {}) {
   const app = express();
 
   app.disable('x-powered-by');
-  app.use(helmet());
+  // One proxy (the host's TLS terminator), so secure cookies and rate limits see the real client.
+  app.set('trust proxy', env.isProduction ? 1 : false);
+  app.use(
+    helmet({
+      // blob: is for previews of photos chosen in the listing form.
+      contentSecurityPolicy: { directives: { 'img-src': ["'self'", 'data:', 'blob:'] } },
+    }),
+  );
   app.use(cors({ origin: env.clientOrigin, credentials: true }));
   app.use(express.json());
   app.use(

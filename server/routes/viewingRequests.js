@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { body, param } from 'express-validator';
 import { createWorkflowController } from '../controllers/workflowController.js';
 import { requireAuth } from '../middleware/auth.js';
+import { contactRateLimit } from '../middleware/rateLimit.js';
 import { requireRole } from '../middleware/rbac.js';
 import { validate } from '../middleware/validate.js';
 
@@ -68,6 +69,7 @@ export function createViewingRequestRoutes({ workflowService }) {
   router.post('/', requireRole('renter'), ...createRules(), validate, controller.createViewingRequest);
   router.post(
     '/questions',
+    contactRateLimit,
     requireRole('renter'),
     body('propertyId').isString().notEmpty().withMessage('propertyId is required.'),
     body('message').isString().isLength({ min: 5, max: 400 }).withMessage('message must be 5 to 400 characters.'),
