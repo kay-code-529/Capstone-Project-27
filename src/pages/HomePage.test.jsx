@@ -83,7 +83,7 @@ test('hero, search and demonstration copy are present', () => {
   expect(screen.getByLabelText(/property type/i)).toBeInTheDocument();
   expect(screen.getByLabelText(/monthly budget/i)).toBeInTheDocument();
   expect(screen.getByText(/100% in-person inspected/i)).toBeInTheDocument();
-  expect(screen.getByText('6-month demo policy')).toBeInTheDocument();
+  expect(screen.getByText('6-month advance policy')).toBeInTheDocument();
   expect(screen.getByText(/direct identity verified landlords/i)).toBeInTheDocument();
 });
 

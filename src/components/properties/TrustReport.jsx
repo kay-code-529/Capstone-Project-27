@@ -40,7 +40,7 @@ export default function TrustReport({ property }) {
     },
     {
       label: 'Advance terms',
-      detail: `${property.advanceMonths} months requested, ${withinPolicy ? 'within' : 'above'} the 6-month demo policy.`,
+      detail: `${property.advanceMonths} months requested, ${withinPolicy ? 'within' : 'above'} the 6-month advance policy.`,
     },
   ];
 

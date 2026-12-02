@@ -1,4 +1,6 @@
 import { ApiError } from '../middleware/errors.js';
+import { isSampleId } from '../../shared/demo.js';
+import { toListingImages } from './listingMedia.js';
 import { createTrustService } from './trustService.js';
 
 const PUBLIC_NOTIFICATION_FIELDS = [
@@ -58,7 +60,7 @@ export function toPublicNotification(value) {
   return projected;
 }
 
-export function toPublicSavedProperty(row, property, trust = null) {
+export function toPublicSavedProperty(row, property, trust = null, media = []) {
   const saved = plain(row) ?? {};
   const listing = plain(property) ?? {};
   const projected = {};
@@ -87,6 +89,8 @@ export function toPublicSavedProperty(row, property, trust = null) {
     idChecked: listing.landlordIdChecked === true,
   };
   projected.trust = trust;
+  projected.isSample = isSampleId(projected.id);
+  projected.images = toListingImages(media).slice(0, 1);
   return projected;
 }
 
@@ -116,6 +120,7 @@ export function createSavedPropertyService({
   savedPropertyRepository,
   propertyRepository = null,
   inspectionRepository = null,
+  mediaRepository = null,
   trustService = createTrustService(),
 } = {}) {
   if (!savedPropertyRepository) {
@@ -161,7 +166,13 @@ export function createSavedPropertyService({
           const inspection = inspectionRepository
             ? await inspectionRepository.latest(property.id)
             : null;
-          return toPublicSavedProperty(row, property, await trustService.report(property, inspection));
+          const media = mediaRepository ? await mediaRepository.listByProperty(property.id) : [];
+          return toPublicSavedProperty(
+            row,
+            property,
+            await trustService.report(property, inspection),
+            media,
+          );
         }),
     );
     return collection(data);
@@ -180,7 +191,9 @@ export function createDefaultNotificationService() {
       cached = createNotificationService({
         notificationRepository: {
           async findAllByUser(userId) {
-            return models?.Notification.findAll({ where: { userId } }) ?? [];
+            return (
+              models?.Notification.findAll({ where: { userId }, order: [['createdAt', 'DESC']], limit: 50 }) ?? []
+            );
           },
           async markRead(userId, id, values) {
             if (!models) return null;
@@ -240,6 +253,11 @@ export function createDefaultSavedPropertyService() {
                 order: [['completedAt', 'DESC']],
               }) ?? null
             );
+          },
+        },
+        mediaRepository: {
+          async listByProperty(propertyId) {
+            return models?.MediaAsset.findAll({ where: { propertyId } }) ?? [];
           },
         },
         trustService: createTrustService({ TrustAssessment: models?.TrustAssessment }),

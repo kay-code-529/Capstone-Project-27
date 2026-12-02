@@ -316,6 +316,8 @@ async function login(agent, token, email) {
   return response.body.user;
 }
 
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
+
 function pdfBuffer() {
   return Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n');
 }
@@ -809,18 +811,51 @@ describe('dashboard support API', () => {
     const { app, repositories } = setup();
     const landlord = await signIn(app, EMAILS.landlord);
     const renter = await signIn(app, EMAILS.renter);
-    const upload = ({ agent, token }) =>
+    const upload = (
+      { agent, token },
+      { propertyId = 'prop-2', file = PNG, filename = 'a.png', contentType = 'image/png' } = {},
+    ) =>
       agent
         .post('/api/uploads')
         .set('X-XSRF-TOKEN', token)
         .field('kind', 'photo')
-        .field('propertyId', 'prop-2')
-        .attach('file', pdfBuffer(), { filename: 'a.pdf', contentType: 'application/pdf' });
+        .field('propertyId', propertyId)
+        .attach('file', file, { filename, contentType });
 
     expect((await upload(renter)).status).toBe(404);
     expect(repositories.media.rows).toEqual([]);
     expect((await upload(landlord)).status).toBe(201);
     expect(repositories.media.rows[0].propertyId).toBe('prop-2');
+
+    // A verified listing is locked, and a document can never become a listing photo.
+    expect((await upload(landlord, { propertyId: 'prop-1' })).status).toBe(409);
+    const document = await upload(landlord, {
+      file: pdfBuffer(),
+      filename: 'a.pdf',
+      contentType: 'application/pdf',
+    });
+    expect(document.status).toBe(415);
+    expect(repositories.media.rows).toHaveLength(1);
+  });
+
+  it('streams photos of verified listings publicly and keeps every other file private', async () => {
+    const { app, repositories, storage } = setup();
+    const add = (id, values) => {
+      repositories.media.rows.push({ id, storageKey: id, mimeType: 'image/png', uploaderId: IDS.landlord, ...values });
+      storage.objects.set(id, PNG);
+    };
+    add('public', { kind: 'photo', propertyId: 'prop-1' });
+    add('draft', { kind: 'photo', propertyId: 'prop-2' });
+    add('identity', { kind: 'id_document', propertyId: 'prop-1' });
+    add('evidence', { kind: 'evidence', propertyId: 'prop-1' });
+
+    const open = await request(app).get('/api/uploads/public');
+    expect(open.status).toBe(200);
+    expect(open.headers['content-type']).toContain('image/png');
+    expect(open.headers['x-content-type-options']).toBe('nosniff');
+    for (const id of ['draft', 'identity', 'evidence', 'missing']) {
+      expect((await request(app).get(`/api/uploads/${id}`)).status, id).toBe(404);
+    }
   });
 
   it('lists only the signed-in renter simulations', async () => {

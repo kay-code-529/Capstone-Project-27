@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { ApiError } from '../middleware/errors.js';
+import { isPublicKind } from './listingMedia.js';
 import {
   createStorageKey,
   extensionFor,
@@ -8,6 +9,10 @@ import {
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const MEDIA_KINDS = new Set(['photo', 'video', 'id_document', 'evidence']);
+// Matches the states in which a landlord may still edit a listing.
+const EDITABLE_STATUSES = new Set(['draft', 'changes_requested']);
+// What each kind may contain. A PDF must never become a public listing photo.
+const KIND_TYPES = { photo: /^image\//, video: /^video\// };
 const PUBLIC_MEDIA_FIELDS = [
   'id',
   'kind',
@@ -91,12 +96,15 @@ export function createMediaService({
     return plain(row);
   }
 
-  async function assertOwnsProperty(actorId, propertyId) {
+  async function assertCanAttach(actorId, propertyId) {
     const property = propertyRepository
       ? plain(await propertyRepository.findById(propertyId))
       : null;
     if (!property || String(property.landlordId) !== actorId) {
       throw new ApiError(404, 'NOT_FOUND', 'Property not found.');
+    }
+    if (!EDITABLE_STATUSES.has(String(property.status).toLowerCase())) {
+      throw new ApiError(409, 'INVALID_STATE', 'This listing is locked while it is under review or verified.');
     }
   }
 
@@ -128,6 +136,9 @@ export function createMediaService({
     if (sniffMime(file.buffer) !== expectedMime) {
       throw unsupported('The file contents do not match the declared media type.');
     }
+    if (KIND_TYPES[kind] && !KIND_TYPES[kind].test(expectedMime)) {
+      throw unsupported(`This file type cannot be uploaded as a ${kind}.`);
+    }
 
     const size = Number.isFinite(file.size) ? Number(file.size) : file.buffer.length;
     if (!Number.isInteger(size) || size < 0) {
@@ -139,7 +150,7 @@ export function createMediaService({
       throw new ApiError(413, 'PAYLOAD_TOO_LARGE', 'Uploads are limited to 10 MB.');
     }
 
-    if (propertyId) await assertOwnsProperty(actorId, propertyId);
+    if (propertyId) await assertCanAttach(actorId, propertyId);
 
     const storageKey = createStorageKey(extension);
     const checksum = createHash('sha256').update(file.buffer).digest('hex');
@@ -167,13 +178,16 @@ export function createMediaService({
   }
 
   async function streamForUser(actor, id) {
-    const userId = requireActor(actor?.id);
+    const userId = actor?.id ? String(actor.id) : null;
     const row = await getRow(id);
-    const role = String(actor.role ?? '').toUpperCase();
-    let allowed = role === 'ADMIN' || role === 'INSPECTOR' || String(row.uploaderId) === userId;
+    const role = String(actor?.role ?? '').toUpperCase();
+    let allowed = Boolean(userId)
+      && (role === 'ADMIN' || role === 'INSPECTOR' || String(row.uploaderId) === userId);
     if (!allowed && row.propertyId && propertyRepository) {
       const property = plain(await propertyRepository.findById(row.propertyId));
-      allowed = property ? String(property.landlordId) === userId : false;
+      const ownsListing = Boolean(userId) && String(property?.landlordId) === userId;
+      const published = String(property?.status).toLowerCase() === 'verified' && isPublicKind(row.kind);
+      allowed = ownsListing || published;
     }
     // A 404 keeps the existence of another user's media private.
     if (!allowed) throw new ApiError(404, 'NOT_FOUND', 'Media asset not found.');

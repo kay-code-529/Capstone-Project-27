@@ -91,7 +91,7 @@ test('a policy refusal from the server is shown and nothing is marked approved',
   stubApi(apiUser('inspector'), {
     'GET /api/inspections/i-1': { inspection: { ...INSPECTION, property: { ...PROPERTY, advanceMonths: 24 } } },
     [COMPLETE]: failure(422, 'VALIDATION_FAILED', 'Request validation failed.', [
-      { field: 'Advance within the 6-month demo policy', message: 'The listing requests 24 months.' },
+      { field: 'Advance within the 6-month advance policy', message: 'The listing requests 24 months.' },
     ]),
   });
   renderAt('/inspector/i-1', '/inspector/:id', <InspectionPage />);

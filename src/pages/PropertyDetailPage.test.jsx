@@ -54,7 +54,7 @@ const DETAIL = {
       {
         label: 'Advance policy',
         deduction: 30,
-        detail: '12 months requested, above the 6-month demonstration policy',
+        detail: '12 months requested, above the 6-month advance policy',
       },
       {
         label: 'Utilities',
@@ -146,7 +146,7 @@ test('renders API property detail, trust deductions with reasons and labelled pl
   expect(await screen.findByRole('heading', { name: 'API Verified Apartment' })).toBeInTheDocument();
   expect(screen.getByText(/trust score 65 \/ 100 · medium risk/i)).toBeInTheDocument();
   expect(screen.getByText(/advance policy −30/i)).toBeInTheDocument();
-  expect(screen.getByText(/12 months requested, above the 6-month demonstration policy/i)).toBeInTheDocument();
+  expect(screen.getByText(/12 months requested, above the 6-month advance policy/i)).toBeInTheDocument();
   expect(screen.getByText(/utilities −10/i)).toBeInTheDocument();
   expect(screen.getByText(/utilities not yet confirmed/i)).toBeInTheDocument();
   expect(screen.getByText(/duplicate listing audit: passed/i)).toBeInTheDocument();

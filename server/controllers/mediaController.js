@@ -1,4 +1,5 @@
 import multer from 'multer';
+import { getSessionUser } from '../middleware/auth.js';
 import { ApiError, asyncHandler } from '../middleware/errors.js';
 import { MAX_UPLOAD_BYTES } from '../services/mediaService.js';
 
@@ -36,7 +37,7 @@ export function createMediaController(service) {
     ],
 
     stream: asyncHandler(async (req, res) => {
-      const { stream, mimeType } = await service.streamForUser(req.user, req.params.id);
+      const { stream, mimeType } = await service.streamForUser(getSessionUser(req), req.params.id);
       res.type(mimeType);
       stream.pipe(res);
     }),

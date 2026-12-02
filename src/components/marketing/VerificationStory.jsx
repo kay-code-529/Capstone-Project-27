@@ -3,7 +3,7 @@ import Card from '../ui/Card.jsx';
 const STEPS = [
   ['Submit', 'Landlord submits property details, geo-location, room photographs, and proposed tenancy terms through our formal landlord portal for preliminary screening.'],
   ['Inspect', 'A certified RentSafe field inspector conducts an in-person on-site walkthrough verifying water flow, electrical meters, perimeter safety, and accurate room measurements.'],
-  ['Verify', 'Landlord identity is checked in person, advance terms are reviewed against the 6-month demo policy, and approved listings receive a simulated trust score.'],
+  ['Verify', 'Landlord identity is checked in person, advance terms are reviewed against the 6-month advance policy, and approved listings receive a simulated trust score.'],
 ];
 
 export default function VerificationStory() {

@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto';
 import { Op, Sequelize } from 'sequelize';
 import { createInitialState, DEMO_CREDENTIALS } from '../../src/data/seed.js';
+import { DEMO_ID_PREFIX } from '../../shared/demo.js';
 import { ADVANCE_LIMIT_MONTHS } from '../../shared/policy.js';
 import { calculateTrust } from '../../shared/trust.js';
 
 export const SEEDED_AT = new Date('2026-11-30T00:00:00.000Z');
-export const DEMO_ID_PREFIX = '00000000';
+export { DEMO_ID_PREFIX };
 
 // Stable, clearly demo-scoped UUIDs keep sample references reproducible and
 // give rollback an immutable discriminator independent of src/data/seed.js.
@@ -133,9 +134,9 @@ export function buildDemoRows() {
         propertyId: propertyId(property.id),
         uploaderId: userByRole.landlord.id,
         kind: 'photo',
-        storageKey: `demo/${property.id}/${originalName}`,
+        storageKey: `demo/${property.id}/${image.src.replace('/assets/', '')}`,
         originalName,
-        mimeType: 'image/svg+xml',
+        mimeType: originalName.endsWith('.jpg') ? 'image/jpeg' : 'image/svg+xml',
         size: null,
         checksum: null,
         altText: image.alt,

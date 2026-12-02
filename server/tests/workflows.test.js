@@ -12,7 +12,7 @@ const CHECKS = [
   'Premises match the photos',
   'Utilities confirmed',
   'Landlord ID checked',
-  'Advance within the 6-month demo policy',
+  'Advance within the 6-month advance policy',
   'No duplicate listing found',
 ];
 
@@ -351,6 +351,7 @@ function setup(state = seedState()) {
   const transaction = vi.fn(async (work) => work(transactionToken));
   const { User, PasswordResetToken } = createFakeModels();
   const userRepository = { async findById(id) { return User.findByPk(id); } };
+  const notificationRepository = createRepository([], 'note');
   const workflowService = createWorkflowService({
     propertyRepository,
     viewingRepository,
@@ -358,6 +359,7 @@ function setup(state = seedState()) {
     duplicateRepository,
     reportRepository,
     auditRepository,
+    notificationRepository,
     userRepository,
     trustService,
     transaction,
@@ -383,6 +385,7 @@ function setup(state = seedState()) {
       report: reportRepository,
       audit: auditRepository,
       trust: trustRepository,
+      notification: notificationRepository,
     },
     workflowService,
   };
@@ -1142,6 +1145,56 @@ async function agentFor(app, email) {
   return { agent, token };
 }
 
+describe('notifications and moderation outcomes', () => {
+  it('tells the other party when a viewing, inspection, decision or report changes', async () => {
+    const state = seedState();
+    const { workflowService: service, repositories } = setup(state);
+    const sent = () => repositories.notification.rows.map(({ userId, type }) => [userId, type]);
+    const schedule = { preferredDate: isoDate(4), preferredTime: '10:00' };
+
+    state.properties[0].status = 'verified';
+    await service.createViewingRequest(IDS.renter, { propertyId: 'prop-1', phone: '0245550100', ...schedule });
+    await service.respondToRequest(IDS.landlordA, 'view-1', 'CONFIRM');
+    await service.rescheduleRequest(IDS.renter, 'view-1', schedule);
+    await service.cancelRequest(IDS.renter, 'view-1');
+    await service.updateReportStatus(IDS.admin, 'rep-1', 'in_review');
+    await service.requestInspectionChanges(IDS.inspector, 'insp-2', { reason: 'Clearer photos needed.' });
+    await service.rejectProperty(IDS.admin, 'prop-3', 'Ownership could not be confirmed.');
+
+    expect(sent()).toEqual([
+      [IDS.landlordA, 'viewing_requested'],
+      [IDS.renter, 'viewing_confirmed'],
+      [IDS.landlordA, 'viewing_rescheduled'],
+      [IDS.landlordA, 'viewing_cancelled'],
+      [IDS.renter, 'report_updated'],
+      [IDS.landlordB, 'changes_requested'],
+      [IDS.landlordA, 'listing_rejected'],
+    ]);
+    for (const note of repositories.notification.rows) {
+      expect(note.title).toBeTruthy();
+      expect(note.body).toBeTruthy();
+    }
+  });
+
+  it('takes the flagged listing down when a moderator removes one of a duplicate pair', async () => {
+    const state = seedState();
+    state.properties[1].status = 'verified';
+    const { workflowService, repositories } = setup(state);
+
+    await workflowService.resolveDuplicate(IDS.admin, 'dup-1', 'REMOVE_ONE', 'Same premises.');
+    expect(state.properties[1]).toMatchObject({ status: 'rejected', duplicateFlag: false });
+    expect(state.properties[0].status).not.toBe('rejected');
+    expect(repositories.audit.rows.map((row) => row.action)).toContain('PROPERTY_REJECTED');
+    expect(repositories.notification.rows.at(-1)).toMatchObject({
+      userId: IDS.landlordB,
+      type: 'listing_rejected',
+    });
+
+    await workflowService.resolveDuplicate(IDS.admin, 'dup-2', 'KEEP_BOTH', 'Different units.');
+    expect(state.properties[2].status).toBe('inspection_complete');
+  });
+});
+
 describe('dashboard workflow support', () => {
   it('hides unverified listings from viewing requests and names the listing in lists', async () => {
     const { app, repositories } = setup();
@@ -1169,7 +1222,7 @@ describe('dashboard workflow support', () => {
   });
 
   it.each([
-    ['an advance above the demo policy', { advanceMonths: 24 }],
+    ['an advance above the advance policy', { advanceMonths: 24 }],
     ['an open duplicate flag', { duplicateFlag: true }],
   ])('blocks verification for %s', async (_label, override) => {
     const state = seedState();
@@ -1208,7 +1261,7 @@ describe('dashboard workflow support', () => {
 
     expect(response.status).toBe(422);
     expect(response.body.error.details.map((detail) => detail.field)).toEqual([
-      'Advance within the 6-month demo policy',
+      'Advance within the 6-month advance policy',
       'No duplicate listing found',
     ]);
     expect(repositories.inspection.updates).toEqual([]);

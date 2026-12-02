@@ -10,7 +10,7 @@ const CHECKS = [
   ['Premises match the photos', 'Physical walkthrough validates fixtures, rooms, and exterior appearance against submitted media.'],
   ['Utilities confirmed', 'Electricity meter and running water tested on-site and confirmed operational.'],
   ['Landlord ID checked', 'In-person identity verification confirmed against landlord profile and host documentation.'],
-  ['Advance within the 6-month demo policy', 'Requested advance is within the 6-month demo policy.'],
+  ['Advance within the 6-month advance policy', 'Requested advance is within the 6-month advance policy.'],
   ['No duplicate listing found', 'Verified no competing or conflicting claims or duplicate physical signages for this address.'],
 ];
 

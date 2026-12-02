@@ -11,7 +11,7 @@ export default function PropertyCard({ property, onSave, isSaved = false }) {
     : calculateTrustScore(property);
   const bandLabel = `${riskBand.charAt(0).toUpperCase()}${riskBand.slice(1)} risk`;
   const advanceText = property.advanceMonths > 6
-    ? `${property.advanceMonths} months advance requested (demo policy exceeded)`
+    ? `${property.advanceMonths} months advance requested (advance policy exceeded)`
     : `${property.advanceMonths} months advance requested`;
 
   return (

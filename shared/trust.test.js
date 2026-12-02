@@ -7,7 +7,7 @@ const { properties } = createInitialState();
 const clean = properties.find((property) => property.id === 'RS-2894');
 
 describe('ADVANCE_LIMIT_MONTHS', () => {
-  it('is the six-month demonstration policy', () => {
+  it('is the six-month advance policy', () => {
     expect(ADVANCE_LIMIT_MONTHS).toBe(6);
   });
 });

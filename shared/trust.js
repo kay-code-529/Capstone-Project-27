@@ -1,7 +1,7 @@
 import { ADVANCE_LIMIT_MONTHS } from './policy.js';
 
 /**
- * Explainable demonstration trust estimate. The deductions mirror the
+ * Explainable trust estimate. The deductions mirror the
  * existing frontend formula; every recorded factor carries its own reason.
  */
 export function calculateTrust(property) {
@@ -18,8 +18,8 @@ export function calculateTrust(property) {
     'Advance policy',
     property.advanceMonths > ADVANCE_LIMIT_MONTHS ? 30 : 0,
     property.advanceMonths > ADVANCE_LIMIT_MONTHS
-      ? `${property.advanceMonths} months requested, above the ${ADVANCE_LIMIT_MONTHS}-month demonstration policy`
-      : `${property.advanceMonths} months requested, within the ${ADVANCE_LIMIT_MONTHS}-month demonstration policy`,
+      ? `${property.advanceMonths} months requested, above the ${ADVANCE_LIMIT_MONTHS}-month advance policy`
+      : `${property.advanceMonths} months requested, within the ${ADVANCE_LIMIT_MONTHS}-month advance policy`,
   );
   add('Duplicate listing', property.duplicateFlag ? 20 : 0, property.duplicateFlag ? 'A conflicting listing is flagged for review' : 'No duplicate listing found');
   add('Inspection record', property.inspectedAt ? 0 : 20, property.inspectedAt ? 'Physical inspection completed' : 'No completed physical inspection record');

@@ -116,7 +116,7 @@ export default function PropertyDetailPage() {
           {property.advanceMonths} months advance requested ({formatRent(total)} total)
         </p>
         <p className={withinPolicy ? 'detail-header__policy' : 'detail-header__policy detail-header__policy--warn'}>
-          {withinPolicy ? 'Within the 6-month demo advance policy.' : 'Above the 6-month demo policy — flagged for review.'}
+          {withinPolicy ? 'Within the 6-month advance policy.' : 'Above the 6-month advance policy — flagged for review.'}
         </p>
       </header>
 

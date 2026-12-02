@@ -10,7 +10,7 @@ export const INSPECTION_CHECKS = [
   { key: 'premisesMatchPhotos', label: 'Premises match the photos' },
   { key: 'utilitiesConfirmed', label: 'Utilities confirmed' },
   { key: 'landlordIdChecked', label: 'Landlord ID checked' },
-  { key: 'advanceWithinPolicy', label: 'Advance within the 6-month demo policy' },
+  { key: 'advanceWithinPolicy', label: 'Advance within the 6-month advance policy' },
   { key: 'noDuplicateListing', label: 'No duplicate listing found' },
 ];
 
@@ -302,7 +302,7 @@ function contradictedChecks(property) {
   const contradicted = {};
   if (Number(property.advanceMonths) > ADVANCE_LIMIT_MONTHS) {
     contradicted.advanceWithinPolicy =
-      `The listing requests ${property.advanceMonths} months, above the ${ADVANCE_LIMIT_MONTHS}-month demo policy.`;
+      `The listing requests ${property.advanceMonths} months, above the ${ADVANCE_LIMIT_MONTHS}-month advance policy.`;
   }
   if (property.duplicateFlag) {
     contradicted.noDuplicateListing = 'This listing has an unresolved duplicate flag.';
@@ -362,6 +362,7 @@ export function createWorkflowService({
   duplicateRepository,
   reportRepository,
   auditRepository,
+  notificationRepository,
   userRepository,
   trustService: injectedTrustService,
   trustRepository,
@@ -457,6 +458,11 @@ export function createWorkflowService({
     );
   }
 
+  async function notify(userId, type, title, body, tx) {
+    if (!notificationRepository || !userId) return;
+    await notificationRepository.create({ userId: String(userId), type, title, body, readAt: null }, tx);
+  }
+
   async function recordTrust(propertyId, actorId, inspection, tx) {
     const property = await propertyRepository.findById(propertyId, tx);
     return trustService.record(property, actorId, inspectionForTrust(inspection));
@@ -527,6 +533,12 @@ export function createWorkflowService({
       status: 'pending',
       respondedAt: null,
     });
+    await notify(
+      property.landlordId,
+      'viewing_requested',
+      'New viewing request',
+      `A renter asked to view ${property.title} on ${input.preferredDate} at ${input.preferredTime}.`,
+    );
     return toPublicViewing(created);
   }
 
@@ -549,6 +561,15 @@ export function createWorkflowService({
       status: action === 'CONFIRM' ? 'confirmed' : 'declined',
       respondedAt: now(),
     });
+    const confirmed = action === 'CONFIRM';
+    await notify(
+      request.renterId,
+      confirmed ? 'viewing_confirmed' : 'viewing_declined',
+      confirmed ? 'Viewing confirmed' : 'Viewing declined',
+      confirmed
+        ? `The landlord confirmed your viewing of ${property.title}. Do not pay a fee merely to view the property.`
+        : `The landlord declined your viewing of ${property.title}.`,
+    );
     return toPublicViewing(updated);
   }
 
@@ -570,6 +591,13 @@ export function createWorkflowService({
       status: 'rescheduled',
       respondedAt: null,
     });
+    const property = await getProperty(request.propertyId);
+    await notify(
+      property.landlordId,
+      'viewing_rescheduled',
+      'Viewing time changed',
+      `A renter moved their viewing of ${property.title} to ${input.preferredDate} at ${input.preferredTime}.`,
+    );
     return toPublicViewing(updated);
   }
 
@@ -583,6 +611,13 @@ export function createWorkflowService({
       throw conflict('This viewing request is already closed.');
     }
     const updated = await viewingRepository.update(id, { status: 'cancelled' });
+    const property = await getProperty(request.propertyId);
+    await notify(
+      property.landlordId,
+      'viewing_cancelled',
+      'Viewing cancelled',
+      `A renter cancelled their viewing of ${property.title}.`,
+    );
     return toPublicViewing(updated);
   }
 
@@ -660,6 +695,13 @@ export function createWorkflowService({
           notes: null,
           completedAt: null,
         },
+        tx,
+      );
+      await notify(
+        property.landlordId,
+        'inspection_scheduled',
+        'Inspector assigned',
+        `An inspector has been assigned to ${property.title}.`,
         tx,
       );
       await writeAudit(
@@ -751,6 +793,13 @@ export function createWorkflowService({
         tx,
       );
       await recordTrust(property.id, actorId, updated, tx);
+      await notify(
+        property.landlordId,
+        'inspection_complete',
+        'Inspection complete',
+        `${property.title} passed inspection and is waiting for the administrator's decision.`,
+        tx,
+      );
       return toPublicInspection(updated);
     });
     return result;
@@ -783,6 +832,13 @@ export function createWorkflowService({
         tx,
       );
       await writeAudit(actorId, 'INSPECTION_CHANGES_REQUESTED', 'Inspection', id, reason, tx);
+      await notify(
+        property.landlordId,
+        'changes_requested',
+        'Changes requested',
+        `${property.title} needs changes before it can be verified: ${reason}`,
+        tx,
+      );
       await recordTrust(property.id, actorId, updated, tx);
       return toPublicInspection(updated);
     });
@@ -821,8 +877,28 @@ export function createWorkflowService({
       );
       await writeAudit(actorId, 'PROPERTY_VERIFIED', 'Property', id, auditReason, tx);
       await recordTrust(id, actorId, inspectionRecord, tx);
+      await notify(
+        property.landlordId,
+        'listing_verified',
+        'Listing verified',
+        `${property.title} is verified and publicly visible.`,
+        tx,
+      );
       return toPublicProperty(updated);
     });
+  }
+
+  async function takeDown(property, actorId, reason, tx, values = {}) {
+    const updated = await propertyRepository.update(property.id, { ...values, status: 'rejected' }, tx);
+    await writeAudit(actorId, 'PROPERTY_REJECTED', 'Property', property.id, reason, tx);
+    await notify(
+      property.landlordId,
+      'listing_rejected',
+      'Listing not approved',
+      `${property.title} is not published. Reason: ${reason}`,
+      tx,
+    );
+    return updated;
   }
 
   async function rejectProperty(adminId, id, reason) {
@@ -837,8 +913,7 @@ export function createWorkflowService({
     );
 
     return transaction(async (tx) => {
-      const updated = await propertyRepository.update(id, { status: 'rejected' }, tx);
-      await writeAudit(actorId, 'PROPERTY_REJECTED', 'Property', id, auditReason, tx);
+      const updated = await takeDown(property, actorId, auditReason, tx);
       const inspection = await inspectionRepository.latest(id, tx);
       await recordTrust(id, actorId, inspection, tx);
       return toPublicProperty(updated);
@@ -869,11 +944,18 @@ export function createWorkflowService({
         { status, resolverId: actorId, resolvedAt: now() },
         tx,
       );
-      await propertyRepository.update(
-        duplicate.propertyId,
-        { duplicateFlag: false },
-        tx,
-      );
+      if (decision === 'REMOVE_ONE') {
+        // The flagged listing is the one under review, so it is the one removed.
+        await takeDown(
+          await getProperty(duplicate.propertyId),
+          actorId,
+          reason.trim(),
+          tx,
+          { duplicateFlag: false },
+        );
+      } else {
+        await propertyRepository.update(duplicate.propertyId, { duplicateFlag: false }, tx);
+      }
       await writeAudit(actorId, 'DUPLICATE_RESOLVED', 'DuplicateFlag', id, reason.trim(), tx);
       const inspection = await inspectionRepository.latest(duplicate.propertyId, tx);
       await recordTrust(duplicate.propertyId, actorId, inspection, tx);
@@ -1082,6 +1164,13 @@ export function createWorkflowService({
         `Report status changed from ${report.status} to ${status}.`,
         tx,
       );
+      await notify(
+        report.reporterId,
+        'report_updated',
+        'Report updated',
+        `Case ${report.caseRef} is now ${status.replaceAll('_', ' ')}.`,
+        tx,
+      );
       return toPublicReport(updated);
     });
   }
@@ -1187,6 +1276,7 @@ export function createDefaultWorkflowService() {
             return models.AuditLog.create(values, optionsForTransaction(tx, options));
           },
         }),
+        notificationRepository: modelRepository(models.Notification),
         userRepository: modelRepository(models.User),
         trustService: createTrustService({ trustRepository }),
         transaction,

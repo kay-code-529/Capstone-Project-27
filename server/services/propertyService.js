@@ -1,5 +1,8 @@
+import { randomBytes } from 'node:crypto';
+import { isSampleId } from '../../shared/demo.js';
 import { transitionListing } from '../../shared/listingStates.js';
 import { ApiError } from '../middleware/errors.js';
+import { toListingImages, toListingMedia } from './listingMedia.js';
 import { createTrustService } from './trustService.js';
 
 const PUBLIC_PROPERTY_FIELDS = [
@@ -44,8 +47,13 @@ const EDITABLE_FIELDS = [
   'bedrooms',
   'bathrooms',
   'advanceMonths',
-  'landlordName',
 ];
+
+// A landlord may change a listing only before it is sent for review, so the
+// details an inspector and administrator approved cannot be altered afterwards.
+const EDITABLE_STATUSES = new Set(['draft', 'changes_requested']);
+const LANDLORD_STATUSES = new Set(['submitted', 'resubmitted']);
+const MINIMUM_PHOTOS = 4;
 
 const SORTS = new Set(['recommended', 'price_asc', 'price_desc', 'trust_desc', 'newest']);
 const VERIFICATIONS = new Set(['all', 'inspected', 'id_checked', 'meters_tested']);
@@ -226,7 +234,7 @@ function sortEntries(entries, sort) {
   });
 }
 
-function toPublicProperty(row, report) {
+function toPublicProperty(row, report, media = []) {
   const record = plain(row) ?? {};
   const projected = {};
   for (const field of PUBLIC_PROPERTY_FIELDS) {
@@ -239,18 +247,9 @@ function toPublicProperty(row, report) {
     reviewCount: record.landlordReviewCount ?? 0,
   };
   projected.trust = report;
+  projected.isSample = isSampleId(record.id);
+  projected.images = toListingImages(media);
   return projected;
-}
-
-function toPublicMedia(rows = []) {
-  return rows.map((item) => {
-    const record = plain(item) ?? {};
-    const projected = {};
-    for (const field of ['id', 'propertyId', 'kind', 'originalName', 'mimeType', 'size', 'altText', 'createdAt']) {
-      if (record[field] !== undefined) projected[field] = record[field];
-    }
-    return projected;
-  });
 }
 
 function toPublicReviews(rows = []) {
@@ -289,7 +288,9 @@ function statusTransition(currentStatus, requestedStatus, role) {
   if (requestedStatus === undefined || requestedStatus === null) return currentStatus;
   const next = String(requestedStatus).toLowerCase();
   if (next === String(currentStatus).toLowerCase()) return currentStatus;
-  if (!transitionListing(String(currentStatus).toLowerCase(), next, role)) {
+  // Inspection and moderation outcomes have their own routes, which check the
+  // checklist and write the audit record. This route only sends for review.
+  if (!LANDLORD_STATUSES.has(next) || !transitionListing(String(currentStatus).toLowerCase(), next, role)) {
     throw new ApiError(
       403,
       'FORBIDDEN',
@@ -340,6 +341,7 @@ export function createPropertyService({
   inspectionRepository,
   mediaRepository,
   reviewRepository,
+  userRepository,
   now = () => new Date(),
 } = {}) {
   if (!propertyRepository) {
@@ -352,6 +354,26 @@ export function createPropertyService({
     const inspection = inspectionRepository ? await inspectionRepository.latest(row.id) : null;
     const report = await trustService.report(row, inspection);
     return { row: plain(row), report, inspection: plain(inspection) };
+  }
+
+  async function mediaFor(propertyId) {
+    return mediaRepository ? mediaRepository.listByProperty(propertyId) : [];
+  }
+
+  async function assertEnoughPhotos(propertyId) {
+    const photos = propertyId
+      ? (await mediaFor(propertyId)).filter((item) => plain(item).kind === 'photo')
+      : [];
+    if (photos.length < MINIMUM_PHOTOS) {
+      throw validationError([
+        { field: 'photos', message: `At least ${MINIMUM_PHOTOS} photos are required before submitting.` },
+      ]);
+    }
+  }
+
+  async function withCover(entry) {
+    const [cover] = toListingImages(await mediaFor(entry.row.id));
+    return { ...toPublicProperty(entry.row, entry.report), images: cover ? [cover] : [] };
   }
 
   async function findRow(id) {
@@ -383,9 +405,9 @@ export function createPropertyService({
     const offset = (normalizedPagination.page - 1) * normalizedPagination.pageSize;
 
     return {
-      data: sorted
-        .slice(offset, offset + normalizedPagination.pageSize)
-        .map((entry) => toPublicProperty(entry.row, entry.report)),
+      data: await Promise.all(
+        sorted.slice(offset, offset + normalizedPagination.pageSize).map(withCover),
+      ),
       pagination: { ...normalizedPagination, totalItems, totalPages },
       facets,
     };
@@ -393,11 +415,11 @@ export function createPropertyService({
 
   async function buildDetail(row) {
     const entry = await withReport(row);
-    const media = mediaRepository ? await mediaRepository.listByProperty(row.id) : [];
+    const media = await mediaFor(row.id);
     const reviews = reviewRepository ? await reviewRepository.listByProperty(row.id) : [];
     return {
-      ...toPublicProperty(entry.row, entry.report),
-      media: toPublicMedia(media),
+      ...toPublicProperty(entry.row, entry.report, media),
+      media: toListingMedia(media),
       reviews: toPublicReviews(reviews),
     };
   }
@@ -415,7 +437,7 @@ export function createPropertyService({
       rows.slice((page - 1) * pageSize, page * pageSize).map((row) => withReport(row)),
     );
     return {
-      data: entries.map((entry) => toPublicProperty(entry.row, entry.report)),
+      data: await Promise.all(entries.map(withCover)),
       pagination: {
         page,
         pageSize,
@@ -472,10 +494,15 @@ export function createPropertyService({
       throw new ApiError(401, 'UNAUTHENTICATED', 'Authentication required.');
     }
     validateCreateInput(input);
+    // Photos attach to a saved draft, so a listing cannot be created as submitted.
     const status = statusTransition('draft', input.status ?? 'draft', 'landlord');
+    if (status !== 'draft') await assertEnoughPhotos(null);
+    const owner = userRepository ? plain(await userRepository.findById(ownerId)) : null;
     const values = {
       ...pickEditable(input),
+      reference: `RS-${randomBytes(4).toString('hex').toUpperCase()}`,
       landlordId: ownerId,
+      landlordName: owner?.fullName ?? null,
       status,
       landlordIdChecked: false,
       landlordReviewCount: 0,
@@ -483,9 +510,6 @@ export function createPropertyService({
       priceOutlier: false,
       reportCount: 0,
     };
-    if (status === 'submitted' || status === 'resubmitted') {
-      values.submittedAt = now();
-    }
     const created = plain(await propertyRepository.create(values));
     const report = await trustService.record(created, ownerId, null);
     return toPublicProperty(created, report);
@@ -503,12 +527,13 @@ export function createPropertyService({
 
     const nextStatus = statusTransition(row.status, input.status, role);
     const values = pickEditable(input);
+    if (Object.keys(values).length && !EDITABLE_STATUSES.has(String(row.status).toLowerCase())) {
+      throw new ApiError(409, 'INVALID_STATE', 'This listing is locked while it is under review or verified.');
+    }
     if (nextStatus !== String(row.status).toLowerCase()) {
+      await assertEnoughPhotos(id);
       values.status = nextStatus;
-      if (nextStatus === 'submitted' || nextStatus === 'resubmitted') {
-        values.submittedAt = now();
-      }
-      if (nextStatus === 'verified') values.verifiedAt = now();
+      values.submittedAt = now();
     }
 
     if (!Object.keys(values).length) {
@@ -546,6 +571,7 @@ export function createDefaultPropertyService() {
         inspectionRepository: createModelRelatedRepository(models.Inspection),
         mediaRepository: createModelRelatedRepository(models.MediaAsset),
         reviewRepository: createModelRelatedRepository(models.Review),
+        userRepository: { findById: (id) => models.User.findByPk(id) },
       });
     }
     return cached;

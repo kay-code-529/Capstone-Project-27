@@ -246,13 +246,15 @@ function createFakeTokenModel() {
   };
 }
 
-function setup(rows = seedRows()) {
+function setup(rows = seedRows(), media = []) {
   const propertyRepository = createFakePropertyRepository(rows);
   const trustRepository = createFakeTrustRepository();
   const trustService = createTrustService({ trustRepository, now: () => FIXED_NOW });
+  const User = createFakeUserModel();
   const propertyService = createPropertyService({
     propertyRepository,
     trustService,
+    userRepository: { findById: (id) => User.findByPk(id) },
     inspectionRepository: createFakeInspectionRepository(),
     mediaRepository: createFakeRelatedRepository([
       {
@@ -264,6 +266,15 @@ function setup(rows = seedRows()) {
         mimeType: 'image/jpeg',
         altText: 'Balcony',
       },
+      {
+        id: 'media-2',
+        propertyId: 'prop-2',
+        kind: 'id_document',
+        storageKey: 'private/id-storage-key',
+        originalName: 'ghana-card-e-addo.pdf',
+        mimeType: 'application/pdf',
+      },
+      ...media,
     ]),
     reviewRepository: createFakeRelatedRepository([
       {
@@ -278,7 +289,6 @@ function setup(rows = seedRows()) {
     ]),
     now: () => FIXED_NOW,
   });
-  const User = createFakeUserModel();
   const authService = createAuthService({
     User,
     PasswordResetToken: createFakeTokenModel(),
@@ -549,6 +559,8 @@ describe('property ownership and public-safe output', () => {
     });
     expect(response.body.media).toHaveLength(1);
     expect(response.body.media[0]).not.toHaveProperty('storageKey');
+    expect(response.body.images).toEqual([{ src: '/api/uploads/media-1', alt: 'Balcony' }]);
+    expect(response.body.isSample).toBe(false);
     expect(response.body.reviews[0]).not.toHaveProperty('userId');
     for (const secret of [
       'GHA-000000000-0',
@@ -556,6 +568,8 @@ describe('property ownership and public-safe output', () => {
       'SHOULD-NOT-LEAK',
       'NESTED-PASSWORD-HASH',
       'private/secret-storage-key',
+      'private/id-storage-key',
+      'ghana-card-e-addo.pdf',
       'private inspection note',
       '0245559999',
     ]) {
@@ -621,15 +635,17 @@ describe('property ownership and public-safe output', () => {
         bedrooms: 1,
         bathrooms: 1,
         advanceMonths: 6,
-        status: 'submitted',
+        landlordName: 'Someone Else',
       });
 
     expect(response.status).toBe(201);
-    expect(response.body.status).toBe('submitted');
+    expect(response.body.status).toBe('draft');
+    expect(response.body.reference).toMatch(/^RS-[0-9A-F]{8}$/);
+    expect(response.body.landlord.name).toBe('K. Mensah');
     expect(propertyRepository.created).toHaveLength(1);
     expect(propertyRepository.created[0].landlordId).toBe(owner.id);
     expect(trustRepository.records).toHaveLength(1);
-    // A newly submitted listing has no inspection, ID check or utility check yet.
+    // A new listing has no inspection, ID check or utility check yet.
     expect(trustRepository.records[0]).toMatchObject({
       propertyId: response.body.id,
       score: 55,
@@ -700,5 +716,104 @@ describe('landlord listing reads', () => {
     expect(detail.body).toMatchObject({ id: mine.id, status: 'draft', inspectionNotes: null });
     expect((await agent.get(`/api/properties/mine/${other.id}`)).status).toBe(404);
     expect((await request(app).get('/api/properties/mine')).status).toBe(401);
+  });
+});
+
+describe('listing integrity', () => {
+  async function landlord(rows, media) {
+    const context = setup(rows, media);
+    const agent = request.agent(context.app);
+    const token = await csrfToken(agent);
+    const owner = await registerUser(agent, token, OWNER_EMAIL, 'landlord', 'K. Mensah');
+    await loginUser(agent, token, OWNER_EMAIL);
+    for (const row of rows) row.landlordId = owner.id;
+    const patch = (id, body) =>
+      agent.patch(`/api/properties/${id}`).set('X-XSRF-TOKEN', token).send(body);
+    return { ...context, agent, token, patch };
+  }
+  const photos = (propertyId, count) =>
+    Array.from({ length: count }, (_, index) => ({
+      id: `photo-${index}`,
+      propertyId,
+      kind: 'photo',
+      storageKey: `key-${index}.jpg`,
+    }));
+
+  it('shows the first photo on list cards and marks only seeded records as samples', async () => {
+    const rows = seedRows();
+    rows[0].id = '00000000-1234-4000-a000-000000000001';
+    const { app } = setup(rows, [
+      {
+        id: 'seeded',
+        propertyId: rows[0].id,
+        kind: 'photo',
+        storageKey: 'demo/RS-2894/samples/modern-two-bedroom.jpg',
+        altText: 'Sample photo',
+      },
+    ]);
+    const { body } = await request(app).get('/api/properties');
+    const seeded = body.data.find((row) => row.id === rows[0].id);
+    const real = body.data.find((row) => row.id === 'prop-2');
+    expect(seeded).toMatchObject({
+      isSample: true,
+      images: [{ src: '/assets/samples/modern-two-bedroom.jpg', alt: 'Sample photo' }],
+    });
+    expect(real).toMatchObject({
+      isSample: false,
+      images: [{ src: '/api/uploads/media-1', alt: 'Balcony' }],
+    });
+  });
+
+  it('keeps a listing locked once it has been sent for review or verified', async () => {
+    const rows = seedRows();
+    const { patch, propertyRepository } = await landlord(rows);
+    for (const status of ['verified', 'submitted', 'inspection_scheduled', 'inspection_complete']) {
+      rows[0].status = status;
+      const response = await patch('prop-1', { monthlyRent: 9999, advanceMonths: 24 });
+      expect(response.status, status).toBe(409);
+      expect(response.body.error.code).toBe('INVALID_STATE');
+    }
+    expect(propertyRepository.updates).toEqual([]);
+    rows[0].status = 'changes_requested';
+    expect((await patch('prop-1', { monthlyRent: 3100 })).status).toBe(200);
+  });
+
+  it('needs four photos before a listing can be sent for inspection', async () => {
+    const rows = seedRows();
+    const { agent, token, patch } = await landlord(rows, photos('prop-3', 3));
+
+    const direct = await agent.post('/api/properties').set('X-XSRF-TOKEN', token).send({
+      title: 'No photos yet',
+      type: 'Apartment / Flat',
+      monthlyRent: 3200,
+      bedrooms: 1,
+      bathrooms: 1,
+      advanceMonths: 6,
+      status: 'submitted',
+    });
+    expect(direct.status).toBe(422);
+
+    const early = await patch('prop-3', { status: 'submitted' });
+    expect(early.status).toBe(422);
+    expect(early.body.error.details[0].field).toBe('photos');
+    expect(rows[2].status).toBe('draft');
+  });
+
+  it('accepts a submission with four photos', async () => {
+    const rows = seedRows();
+    const { patch } = await landlord(rows, photos('prop-3', 4));
+    const response = await patch('prop-3', { status: 'submitted' });
+    expect(response.status).toBe(200);
+    expect(response.body.status).toBe('submitted');
+  });
+
+  it('never lets the general update route verify a listing, even for an admin', async () => {
+    const rows = seedRows();
+    rows[0].status = 'inspection_complete';
+    const { propertyService, propertyRepository } = setup(rows);
+    await expect(
+      propertyService.updateProperty({ id: 'a', role: 'ADMIN' }, 'prop-1', { status: 'verified' }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(propertyRepository.updates).toEqual([]);
   });
 });
