@@ -64,6 +64,13 @@ function csrfHeaders() {
   return token ? { 'X-XSRF-TOKEN': token } : undefined;
 }
 
+function formatAuthError(error) {
+  if (!error) return '';
+  const code = error.code || 'REQUEST_FAILED';
+  const message = error.message || 'Something went wrong. Please try again.';
+  return `${code} — ${message}`;
+}
+
 async function fetchSession() {
   try {
     const payload = await apiFetch('/api/auth/me');
@@ -84,7 +91,7 @@ function AuthStateProvider({ children }) {
     staleTime: 30_000,
     refetchOnWindowFocus: false,
   });
-  const [demoRole, setDemoRole] = useState('renter');
+  const [logoutError, setLogoutError] = useState('');
 
   const user = sessionQuery.data ?? null;
   const status = sessionQuery.isPending
@@ -100,7 +107,9 @@ function AuthStateProvider({ children }) {
         body: { email, password },
         headers: csrfHeaders(),
       }),
-    onSuccess: (payload) => {
+    onSuccess: async (payload) => {
+      setLogoutError('');
+      await queryClient.cancelQueries({ queryKey: SESSION_QUERY_KEY });
       queryClient.setQueryData(SESSION_QUERY_KEY, toSessionUser(payload?.user));
     },
   });
@@ -108,9 +117,6 @@ function AuthStateProvider({ children }) {
   const logoutMutation = useMutation({
     mutationFn: () =>
       apiFetch('/api/auth/logout', { method: 'POST', headers: csrfHeaders() }),
-    onSettled: () => {
-      queryClient.setQueryData(SESSION_QUERY_KEY, null);
-    },
   });
 
   const registerMutation = useMutation({
@@ -148,56 +154,42 @@ function AuthStateProvider({ children }) {
   });
 
   const logout = useCallback(async () => {
+    setLogoutError('');
     try {
+      await queryClient.cancelQueries({ queryKey: SESSION_QUERY_KEY });
       await logoutMutation.mutateAsync();
-    } catch {
-      // The session is over locally either way; the next /me call confirms it.
-    } finally {
       queryClient.setQueryData(SESSION_QUERY_KEY, null);
+    } catch (error) {
+      // The HttpOnly session cookie is still valid when the API rejects
+      // logout, so keep the current user and surface the failure.
+      setLogoutError(formatAuthError(error));
     }
   }, [logoutMutation, queryClient]);
-
-  // Legacy in-memory seam used by older dashboard tests. It never writes to
-  // storage and never stands in for the API in production routes.
-  const signIn = useCallback(
-    ({ email, role, name } = {}) => {
-      queryClient.setQueryData(
-        SESSION_QUERY_KEY,
-        toSessionUser({ email, fullName: name, role: role || demoRole }),
-      );
-    },
-    [queryClient, demoRole],
-  );
-
-  const setRole = useCallback((role) => {
-    setDemoRole(role);
-  }, []);
 
   const session = useMemo(
     () => ({
       signedIn: Boolean(user),
-      role: user?.role || demoRole,
+      role: user?.role || 'renter',
       email: user?.email || '',
       name: user?.fullName || '',
       remember: false,
     }),
-    [user, demoRole],
+    [user],
   );
 
   const value = {
     user,
     status,
+    logoutError,
     login: (credentials) => loginMutation.mutateAsync(credentials),
     logout,
     register: (input) => registerMutation.mutateAsync(input),
     requestReset: (email) => requestResetMutation.mutateAsync(email),
     resetPassword: ({ token, password, confirmPassword }) =>
       resetPasswordMutation.mutateAsync({ token, password, confirmPassword }),
-    // Compatibility aliases for existing dashboards and tests.
+    // Compatibility alias used by the header, account page, and viewing modal.
     session,
-    signIn,
     signOut: logout,
-    setRole,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -28,9 +28,15 @@ export default function SignupPage() {
 
   const submit = async (event) => {
     event.preventDefault();
-    setSubmitting(true);
     setErrors({});
     setFormError('');
+
+    if (!values.terms) {
+      setFormError('TERMS_REQUIRED: Accept the Terms and Privacy Policy to continue.');
+      return;
+    }
+
+    setSubmitting(true);
 
     try {
       await register({

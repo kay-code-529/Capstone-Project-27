@@ -9,10 +9,10 @@ export default function RoleRoute({ allow = [], children }) {
   const allowed = status === 'authenticated' && Boolean(user) && allow.includes(user.role);
 
   useEffect(() => {
-    if (status !== 'loading' && !allowed && location.pathname !== '/login') {
+    if (status === 'anonymous' && location.pathname !== '/login') {
       navigate('/login', { replace: true, state: { from: location.pathname } });
     }
-  }, [allowed, status, location.pathname, navigate]);
+  }, [status, location.pathname, navigate]);
 
   if (status === 'loading') {
     return (
@@ -22,6 +22,16 @@ export default function RoleRoute({ allow = [], children }) {
     );
   }
 
-  if (!allowed) return null;
+  if (status === 'anonymous') return null;
+
+  if (!allowed) {
+    return (
+      <div className="container section" role="alert" aria-live="assertive">
+        <h1>Access denied</h1>
+        <p>You do not have permission to view this page.</p>
+      </div>
+    );
+  }
+
   return children;
 }

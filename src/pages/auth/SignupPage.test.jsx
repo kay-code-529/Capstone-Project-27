@@ -39,14 +39,16 @@ function renderSignup() {
   );
 }
 
-async function fillSignup() {
+async function fillSignup({ acceptTerms = true } = {}) {
   await userEvent.selectOptions(screen.getByLabelText(/account type/i), 'Landlord');
   await userEvent.type(screen.getByLabelText(/full name/i), 'Ama Mensah');
   await userEvent.type(screen.getByLabelText(/email address/i), 'ama@example.com');
   await userEvent.type(screen.getByLabelText(/phone number/i), '0244000000');
   await userEvent.type(screen.getByLabelText(/^password$/i), 'StrongPass123');
   await userEvent.type(screen.getByLabelText(/confirm password/i), 'StrongPass123');
-  await userEvent.click(screen.getByRole('checkbox', { name: /terms and privacy policy/i }));
+  if (acceptTerms) {
+    await userEvent.click(screen.getByRole('checkbox', { name: /terms and privacy policy/i }));
+  }
 }
 
 afterEach(() => {
@@ -85,6 +87,19 @@ test('register posts the API payload without inventing a demo identity', async (
     confirmPassword: 'StrongPass123',
     role: 'LANDLORD',
   });
+});
+
+test('registration is blocked until the Terms and Privacy Policy are accepted', async () => {
+  const fetchMock = stubAuthFetch(jsonResponse(201, { user: { id: 'u3' } }));
+  renderSignup();
+
+  await fillSignup({ acceptTerms: false });
+  await userEvent.click(screen.getByRole('button', { name: /create account/i }));
+
+  expect(screen.getByRole('alert')).toHaveTextContent(/TERMS_REQUIRED/);
+  expect(screen.getByText(/TERMS_REQUIRED: Accept the Terms and Privacy Policy to continue\./i)).toBeInTheDocument();
+  expect(fetchMock.mock.calls.some(([url]) => url === '/api/auth/register')).toBe(false);
+  expect(screen.queryByText(/account has been created/i)).not.toBeInTheDocument();
 });
 
 test('register maps server validation details onto the matching field', async () => {

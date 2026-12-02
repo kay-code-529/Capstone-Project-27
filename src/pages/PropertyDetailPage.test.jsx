@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
+import { afterEach, beforeEach, vi } from 'vitest';
 import { AppProviders } from '../../tests/AppProviders.jsx';
 import { useAppData } from '../state/AppDataProvider.jsx';
 import { useAuth } from '../state/AuthProvider.jsx';
@@ -12,15 +13,49 @@ function localDate(daysFromNow) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
+function jsonResponse(status, payload) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => payload,
+  };
+}
+
+function stubSession(user = null) {
+  const fetchMock = vi.fn((url) => {
+    if (url === '/api/auth/me') {
+      return Promise.resolve(
+        user
+          ? jsonResponse(200, { user })
+          : jsonResponse(401, {
+              error: { code: 'UNAUTHENTICATED', message: 'Authentication required.', details: null },
+            }),
+      );
+    }
+    return Promise.reject(new Error(`Unexpected request ${url}`));
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
+
 function RequestCount() {
   const { state } = useAppData();
   return <span data-testid="request-count">{state.viewingRequests.length}</span>;
 }
 
-function AuthSeed() {
-  const { signIn, setRole } = useAuth();
-  return <button type="button" onClick={() => { setRole('renter'); signIn({ role: 'renter', email: 'renter@demo.rentsafe.gh', name: 'Renter' }); }}>seed-renter</button>;
+function AuthStatus() {
+  const { status } = useAuth();
+  return <span data-testid="auth-status">{status}</span>;
 }
+
+beforeEach(() => {
+  stubSession();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 function RouteProbe() {
   const { id } = useParams();
@@ -75,18 +110,25 @@ test('valid viewing request creates one request and confirms', async () => {
 });
 
 test('signed-in renter can create a viewing request', async () => {
+  stubSession({
+    id: 'renter-1',
+    email: 'renter@demo.rentsafe.gh',
+    fullName: 'Renter',
+    role: 'RENTER',
+    status: 'ACTIVE',
+  });
   render(
     <MemoryRouter initialEntries={['/property/RS-2894']}>
       <AppProviders>
         <Routes>
           <Route path="/property/:id" element={<PropertyDetailPage />} />
         </Routes>
-        <AuthSeed />
+        <AuthStatus />
         <RequestCount />
       </AppProviders>
     </MemoryRouter>,
   );
-  await userEvent.click(screen.getByRole('button', { name: /seed-renter/i }));
+  await waitFor(() => expect(screen.getByTestId('auth-status')).toHaveTextContent('authenticated'));
   await userEvent.click(screen.getByRole('button', { name: /^request viewing$/i }));
   fireEvent.change(screen.getByLabelText(/preferred date/i), { target: { value: localDate(2) } });
   await userEvent.type(screen.getByLabelText(/contact phone/i), '0245550187');

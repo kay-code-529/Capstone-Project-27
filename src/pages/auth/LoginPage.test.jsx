@@ -40,16 +40,18 @@ function renderLogin() {
 }
 
 afterEach(() => {
+  document.cookie = 'XSRF-TOKEN=; Max-Age=0';
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
-test('login pre-fills demo credentials for selected role', async () => {
-  stubAuthFetch(jsonResponse(200, { user: { id: 'u1', email: 'a@b.gh', role: 'INSPECTOR' } }));
+test('login pre-fills demo credentials for selected role without logging in', async () => {
+  const fetchMock = stubAuthFetch(jsonResponse(200, { user: { id: 'u1', email: 'a@b.gh', role: 'INSPECTOR' } }));
   renderLogin();
 
   await userEvent.click(screen.getByRole('button', { name: /inspector/i }));
   expect(screen.getByLabelText(/email address/i)).toHaveValue('inspector@demo.rensafe.gh');
+  expect(fetchMock.mock.calls.some(([url]) => url === '/api/auth/login')).toBe(false);
 });
 
 test('demo role switcher is labelled as a non-secure credential prefill', () => {
@@ -61,6 +63,7 @@ test('demo role switcher is labelled as a non-secure credential prefill', () => 
 });
 
 test('login posts credentials and displays the server validation code on the field', async () => {
+  document.cookie = 'XSRF-TOKEN=browser-token';
   const fetchMock = stubAuthFetch(
     jsonResponse(422, {
       error: {
@@ -84,7 +87,10 @@ test('login posts credentials and displays the server validation code on the fie
   );
 
   const loginCall = fetchMock.mock.calls.find(([url]) => url === '/api/auth/login');
-  expect(loginCall[1]).toMatchObject({ method: 'POST' });
+  expect(loginCall[1]).toMatchObject({
+    method: 'POST',
+    headers: { 'X-XSRF-TOKEN': 'browser-token' },
+  });
   expect(JSON.parse(loginCall[1].body)).toEqual({
     email: 'renter@example.com',
     password: 'short',
