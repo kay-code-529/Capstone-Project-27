@@ -676,3 +676,29 @@ describe('property route security', () => {
     expect(me.body.user.role).toBe('LANDLORD');
   });
 });
+
+describe('landlord listing reads', () => {
+  it('lists only owned listings in every status and hides other landlords', async () => {
+    const rows = seedRows();
+    const { app } = setup(rows);
+    const agent = request.agent(app);
+    const token = await csrfToken(agent);
+    const owner = await registerUser(agent, token, OWNER_EMAIL, 'landlord', 'K. Mensah');
+    await loginUser(agent, token, OWNER_EMAIL);
+    const other = rows.find((row) => row.status === 'verified');
+    for (const row of rows) row.landlordId = 'someone-else';
+    const mine = rows.find((row) => row !== other);
+    Object.assign(mine, { landlordId: owner.id, status: 'draft' });
+
+    const list = await agent.get('/api/properties/mine');
+    expect(list.status).toBe(200);
+    expect(list.body.data.map((row) => row.id)).toEqual([mine.id]);
+    expect(list.body.pagination.totalItems).toBe(1);
+
+    const detail = await agent.get(`/api/properties/mine/${mine.id}`);
+    expect(detail.status).toBe(200);
+    expect(detail.body).toMatchObject({ id: mine.id, status: 'draft', inspectionNotes: null });
+    expect((await agent.get(`/api/properties/mine/${other.id}`)).status).toBe(404);
+    expect((await request(app).get('/api/properties/mine')).status).toBe(401);
+  });
+});

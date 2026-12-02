@@ -11,6 +11,14 @@ export function createInspectionRoutes({ workflowService }) {
   const controller = createWorkflowController(workflowService);
 
   router.get('/', requireRole('inspector', 'admin'), controller.listInspections);
+  router.get('/queue', requireRole('inspector'), controller.inspectionQueue);
+  router.post(
+    '/',
+    requireRole('inspector'),
+    body('propertyId').isString().notEmpty().withMessage('propertyId is required.'),
+    validate,
+    controller.claimInspection,
+  );
   router.get('/:id', requireRole('inspector', 'admin'), idRule, validate, controller.inspectionDetail);
   router.post(
     '/:id/complete',

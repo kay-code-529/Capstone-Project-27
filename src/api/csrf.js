@@ -1,3 +1,5 @@
+import { apiFetch } from './client.js';
+
 export function readCsrfToken() {
   if (typeof document === 'undefined' || !document.cookie) return null;
   const prefix = 'XSRF-TOKEN=';
@@ -16,4 +18,9 @@ export function readCsrfToken() {
 export function csrfHeaders() {
   const token = readCsrfToken();
   return token ? { 'X-XSRF-TOKEN': token } : undefined;
+}
+
+/** apiFetch for state-changing requests: adds the CSRF header. */
+export function apiSend(path, { headers, ...options } = {}) {
+  return apiFetch(path, { ...options, headers: { ...csrfHeaders(), ...headers } });
 }

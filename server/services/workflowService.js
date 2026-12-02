@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { transitionListing } from '../../shared/listingStates.js';
+import { ADVANCE_LIMIT_MONTHS } from '../../shared/policy.js';
 import { ApiError } from '../middleware/errors.js';
 import { createTrustService } from './trustService.js';
 
@@ -22,6 +23,8 @@ const RESOLUTIONS = new Set(['KEEP_BOTH', 'REMOVE_ONE']);
 const REPORT_STATUSES = new Set(['awaiting_review', 'in_review', 'resolved', 'dismissed']);
 const RESOLVED_REPORT_STATUSES = new Set(['resolved', 'dismissed']);
 const OPEN_DUPLICATE_STATUSES = new Set(['open', 'under_review']);
+const OPEN_INSPECTION_STATUSES = new Set(['scheduled', 'in_progress', 'changes_requested']);
+const QUEUE_STATUSES = new Set(['submitted', 'resubmitted']);
 const DEFAULT_PAGE_SIZE = 12;
 const MAX_PAGE_SIZE = 50;
 
@@ -267,10 +270,44 @@ function toPublicProperty(value) {
     'inspectedAt',
     'verifiedAt',
     'reportCount',
+    'type',
+    'area',
+    'city',
+    'addressLabel',
+    'landlordName',
+    'monthlyRent',
+    'bedrooms',
+    'bathrooms',
+    'advanceMonths',
+    'submittedAt',
   ]) {
     if (row[field] !== undefined) projected[field] = row[field];
   }
   return projected;
+}
+
+function toPropertyLabel(value) {
+  const row = plain(value);
+  if (!row) return null;
+  return {
+    id: row.id,
+    reference: row.reference ?? null,
+    title: row.title,
+    area: row.area ?? null,
+  };
+}
+
+/** Checklist items the stored record contradicts, so nobody can tick past policy. */
+function contradictedChecks(property) {
+  const contradicted = {};
+  if (Number(property.advanceMonths) > ADVANCE_LIMIT_MONTHS) {
+    contradicted.advanceWithinPolicy =
+      `The listing requests ${property.advanceMonths} months, above the ${ADVANCE_LIMIT_MONTHS}-month demo policy.`;
+  }
+  if (property.duplicateFlag) {
+    contradicted.noDuplicateListing = 'This listing has an unresolved duplicate flag.';
+  }
+  return contradicted;
 }
 
 function inspectionForTrust(value) {
@@ -371,6 +408,16 @@ export function createWorkflowService({
     return plain(row);
   }
 
+  async function propertiesById() {
+    const rows = (await propertyRepository.findAll()).map(plain);
+    return new Map(rows.map((row) => [String(row.id), row]));
+  }
+
+  async function withProperty(inspection) {
+    const property = await propertyRepository.findById(inspection.propertyId);
+    return { ...inspection, property: property ? toPublicProperty(property) : null };
+  }
+
   async function getViewing(id) {
     const row = await viewingRepository.findById(id);
     if (!row) throw notFound('Viewing request');
@@ -438,23 +485,27 @@ export function createWorkflowService({
     requireActor(actor?.id);
     const role = String(actor.role ?? '').toUpperCase();
     const rows = (await viewingRepository.findAll()).map(plain);
+    const properties = await propertiesById();
     let visible = rows;
 
     if (role === 'RENTER') {
       visible = rows.filter((row) => String(row.renterId) === String(actor.id));
     } else if (role === 'LANDLORD') {
-      const properties = (await propertyRepository.findAll()).map(plain);
-      const owned = new Set(
-        properties
-          .filter((property) => String(property.landlordId) === String(actor.id))
-          .map((property) => String(property.id)),
+      visible = rows.filter(
+        (row) =>
+          String(properties.get(String(row.propertyId))?.landlordId) === String(actor.id),
       );
-      visible = rows.filter((row) => owned.has(String(row.propertyId)));
     } else if (role !== 'ADMIN') {
       throw forbidden('This role cannot list viewing requests.');
     }
 
-    return paginate(visible.map(toPublicViewing), query);
+    return paginate(
+      visible.map((row) => ({
+        ...toPublicViewing(row),
+        property: toPropertyLabel(properties.get(String(row.propertyId))),
+      })),
+      query,
+    );
   }
 
   async function createViewingRequest(renterId, input = {}) {
@@ -462,7 +513,9 @@ export function createWorkflowService({
     const details = [];
     validateViewingCreateInput(input, details, now);
     if (details.length) throw validationError(details);
-    await getProperty(input.propertyId);
+    // Unverified listings are private (BL-012), so they cannot be viewed either.
+    const property = await getProperty(input.propertyId);
+    if (String(property.status).toLowerCase() !== 'verified') throw notFound('Property');
 
     const requestedAt = `${input.preferredDate}T${input.preferredTime}:00.000Z`;
     const created = await viewingRepository.create({
@@ -544,7 +597,81 @@ export function createWorkflowService({
       role === 'INSPECTOR'
         ? rows.filter((row) => String(row.inspectorId) === String(actor.id))
         : rows;
-    return paginate(visible.map(toPublicInspection), query);
+    const properties = await propertiesById();
+    return paginate(
+      visible.map((row) => {
+        const property = properties.get(String(row.propertyId));
+        return {
+          ...toPublicInspection(row),
+          property: property ? toPublicProperty(property) : null,
+        };
+      }),
+      query,
+    );
+  }
+
+  async function listInspectionQueue(actor, query = {}) {
+    requireActor(actor?.id);
+    requireRole(actor, 'INSPECTOR');
+    const open = new Set(
+      (await inspectionRepository.findAll())
+        .map(plain)
+        .filter((row) => OPEN_INSPECTION_STATUSES.has(row.status))
+        .map((row) => String(row.propertyId)),
+    );
+    const properties = (await propertyRepository.findAll()).map(plain);
+    return paginate(
+      properties
+        .filter(
+          (row) =>
+            QUEUE_STATUSES.has(String(row.status).toLowerCase()) && !open.has(String(row.id)),
+        )
+        .map(toPublicProperty),
+      query,
+    );
+  }
+
+  async function claimInspection(inspectorId, propertyId) {
+    const actorId = await loadActor(inspectorId, 'INSPECTOR');
+    return transaction(async (tx) => {
+      // The row lock makes two inspectors claiming at once resolve to one winner.
+      const property = await getPropertyForUpdate(propertyId, tx);
+      const existing = plain(await inspectionRepository.latest(propertyId, tx));
+      if (existing && OPEN_INSPECTION_STATUSES.has(existing.status)) {
+        throw conflict('This listing already has an assigned inspection.');
+      }
+      assertTransition(
+        property.status,
+        'inspection_scheduled',
+        'inspector',
+        'Only a submitted listing can be scheduled for inspection.',
+      );
+      const updated = await propertyRepository.update(
+        propertyId,
+        { status: 'inspection_scheduled' },
+        tx,
+      );
+      const created = await inspectionRepository.create(
+        {
+          propertyId,
+          inspectorId: actorId,
+          status: 'scheduled',
+          items: Object.fromEntries(INSPECTION_CHECKS.map(({ label }) => [label, false])),
+          notes: null,
+          completedAt: null,
+        },
+        tx,
+      );
+      await writeAudit(
+        actorId,
+        'INSPECTION_SCHEDULED',
+        'Inspection',
+        plain(created).id,
+        'Inspector claimed the submitted listing.',
+        tx,
+      );
+      return { ...toPublicInspection(created), property: toPublicProperty(updated) };
+    });
   }
 
   async function getInspectionDetail(actor, id) {
@@ -557,7 +684,7 @@ export function createWorkflowService({
     if (role === 'INSPECTOR' && String(inspection.inspectorId) !== String(actor.id)) {
       throw forbidden('You are not assigned to this inspection.');
     }
-    return toPublicInspection(inspection);
+    return withProperty(toPublicInspection(inspection));
   }
 
   async function completeInspection(inspectorId, id, input = {}) {
@@ -570,6 +697,8 @@ export function createWorkflowService({
       throw conflict('This inspection is already complete.');
     }
 
+    const property = await getProperty(inspection.propertyId);
+    const contradicted = contradictedChecks(property);
     const details = [];
     const source = isObject(input.items) ? input.items : {};
     const items = {};
@@ -578,6 +707,8 @@ export function createWorkflowService({
       items[label] = checked;
       if (!checked) {
         details.push({ field: label, message: `${label} must be checked.` });
+      } else if (contradicted[key]) {
+        details.push({ field: label, message: contradicted[key] });
       }
     }
     const notes = typeof input.notes === 'string' ? input.notes.trim() : '';
@@ -586,7 +717,6 @@ export function createWorkflowService({
     }
     if (details.length) throw validationError(details);
 
-    const property = await getProperty(inspection.propertyId);
     const scheduleValues = await scheduleInspection(property);
     assertTransition(
       'inspection_scheduled',
@@ -676,6 +806,8 @@ export function createWorkflowService({
       'admin',
       'Only an inspection-complete listing can be verified.',
     );
+    const [policyBlock] = Object.values(contradictedChecks(property));
+    if (policyBlock) throw conflict(`Verification is blocked. ${policyBlock}`);
     const auditReason =
       typeof reason === 'string' && reason.trim()
         ? reason.trim()
@@ -819,6 +951,14 @@ export function createWorkflowService({
     ]);
     const riskEntries = await highRiskEntries();
     const propertyRows = properties.map(plain);
+    const propertyMap = new Map(propertyRows.map((row) => [String(row.id), row]));
+    const byStatus = {};
+    for (const row of propertyRows) byStatus[row.status] = (byStatus[row.status] ?? 0) + 1;
+    const byRisk = { Low: 0, Medium: 0, High: 0, 'Not assessed': 0 };
+    for (const row of propertyRows) {
+      const band = plain(await trustService.latest(row.id))?.band;
+      byRisk[band in byRisk ? band : 'Not assessed'] += 1;
+    }
 
     return {
       counts: {
@@ -833,13 +973,19 @@ export function createWorkflowService({
           .filter((row) => !RESOLVED_REPORT_STATUSES.has(row.status)).length,
         viewingRequests: viewings.length,
       },
+      byStatus,
+      byRisk,
       pendingVerification: propertyRows
         .filter((row) => row.status === 'inspection_complete')
         .map(toPublicProperty),
       openDuplicates: duplicates
         .map(plain)
         .filter((row) => OPEN_DUPLICATE_STATUSES.has(row.status))
-        .map(toPublicDuplicate),
+        .map((row) => ({
+          ...toPublicDuplicate(row),
+          property: toPropertyLabel(propertyMap.get(String(row.propertyId))),
+          matchedProperty: toPropertyLabel(propertyMap.get(String(row.matchedPropertyId))),
+        })),
       highRisk: riskEntries.map(({ property, assessment }) => ({
         property: toPublicProperty(property),
         trust: trustService.toPublicReport(assessment),
@@ -965,6 +1111,8 @@ export function createWorkflowService({
     rescheduleRequest,
     cancelRequest,
     listInspections,
+    listInspectionQueue,
+    claimInspection,
     getInspection: getInspectionDetail,
     completeInspection,
     requestInspectionChanges,
@@ -1054,6 +1202,8 @@ export function createDefaultWorkflowService() {
     rescheduleRequest: (...args) => resolve().then((service) => service.rescheduleRequest(...args)),
     cancelRequest: (...args) => resolve().then((service) => service.cancelRequest(...args)),
     listInspections: (...args) => resolve().then((service) => service.listInspections(...args)),
+    listInspectionQueue: (...args) => resolve().then((service) => service.listInspectionQueue(...args)),
+    claimInspection: (...args) => resolve().then((service) => service.claimInspection(...args)),
     getInspection: (...args) => resolve().then((service) => service.getInspection(...args)),
     completeInspection: (...args) => resolve().then((service) => service.completeInspection(...args)),
     requestInspectionChanges: (...args) =>

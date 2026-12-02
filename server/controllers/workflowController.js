@@ -34,6 +34,15 @@ export function createWorkflowController(service) {
       res.status(200).json(await service.listInspections(req.user, req.query));
     }),
 
+    inspectionQueue: asyncHandler(async (req, res) => {
+      res.status(200).json(await service.listInspectionQueue(req.user, req.query));
+    }),
+
+    claimInspection: asyncHandler(async (req, res) => {
+      const inspection = await service.claimInspection(req.user.id, req.body?.propertyId);
+      res.status(201).json({ inspection });
+    }),
+
     inspectionDetail: asyncHandler(async (req, res) => {
       res.status(200).json({ inspection: await service.getInspection(req.user, req.params.id) });
     }),

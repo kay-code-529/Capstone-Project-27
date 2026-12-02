@@ -11,6 +11,14 @@ export function createPropertyController(service) {
       res.status(200).json(result);
     }),
 
+    listOwn: asyncHandler(async (req, res) => {
+      res.status(200).json(await service.listOwnProperties(req.user.id, req.query));
+    }),
+
+    ownDetail: asyncHandler(async (req, res) => {
+      res.status(200).json(await service.getOwnProperty(req.user.id, req.params.id));
+    }),
+
     detail: asyncHandler(async (req, res) => {
       const property = await service.getPropertyDetail(req.params.id);
       res.status(200).json(property);

@@ -136,6 +136,8 @@ export function createPropertyRoutes({ propertyService }) {
   const controller = createPropertyController(propertyService);
 
   router.get('/', ...listRules, validate, controller.list);
+  router.get('/mine', requireRole('landlord'), controller.listOwn);
+  router.get('/mine/:id', requireRole('landlord'), idRule, validate, controller.ownDetail);
   router.get('/:id/trust-report', idRule, validate, controller.trustReport);
   router.get('/:id/timeline', idRule, validate, controller.timeline);
   router.get('/:id', idRule, validate, controller.detail);

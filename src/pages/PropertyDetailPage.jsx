@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Clock, Heart, MapPin, ShieldCheck, Star } from 'lucide-react';
+import ActionError from '../components/ui/ActionError.jsx';
 import Badge from '../components/ui/Badge.jsx';
 import Button from '../components/ui/Button.jsx';
 import Card from '../components/ui/Card.jsx';
@@ -14,8 +15,7 @@ import ViewingRequestModal from '../components/properties/ViewingRequestModal.js
 import PropertyVideoTour from '../components/media/PropertyVideoTour.jsx';
 import AreaMap from '../components/media/AreaMap.jsx';
 import { usePropertyDetail } from '../features/properties/usePropertyDetail.js';
-import { useAppData } from '../state/AppDataProvider.jsx';
-import A from '../state/actions.js';
+import { useSaveToggle } from '../features/renter/useSavedHomes.js';
 import { formatRent, getAdvanceTotal } from '../utils/propertyUtils.js';
 
 function normaliseAmenities(value) {
@@ -40,7 +40,7 @@ function normaliseFeedback(property) {
 export default function PropertyDetailPage() {
   const { id } = useParams();
   const { data: property, isLoading, isError, error, notFound, refetch } = usePropertyDetail(id);
-  const { state, dispatch } = useAppData();
+  const { savedIds, toggle, error: saveError } = useSaveToggle();
   const [modalOpen, setModalOpen] = useState(false);
 
   if (!id || notFound) {
@@ -77,7 +77,7 @@ export default function PropertyDetailPage() {
     );
   }
 
-  const saved = state.savedPropertyIds.includes(property.id);
+  const saved = savedIds.has(property.id);
   const total = getAdvanceTotal(property);
   const withinPolicy = property.advanceMonths <= 6;
   const landlord = property.landlord || {};
@@ -195,15 +195,18 @@ export default function PropertyDetailPage() {
             <span className="detail-cta__total">{formatRent(total)} total</span>
             <Button onClick={() => setModalOpen(true)}>Request viewing</Button>
             <p className="form-note">Use “Request viewing” to send a message to the landlord in this demo.</p>
-            <button
-              type="button"
-              className="btn btn--ghost btn--sm"
-              aria-pressed={saved}
-              onClick={() => dispatch({ type: saved ? A['PROPERTY/UNSAVE'] : A['PROPERTY/SAVE'], id: property.id })}
-            >
-              <Heart size={16} fill={saved ? 'currentColor' : 'none'} aria-hidden="true" />
-              {saved ? 'Saved' : 'Save this home'}
-            </button>
+            {toggle && (
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                aria-pressed={saved}
+                onClick={() => toggle(property.id)}
+              >
+                <Heart size={16} fill={saved ? 'currentColor' : 'none'} aria-hidden="true" />
+                {saved ? 'Saved' : 'Save this home'}
+              </button>
+            )}
+            <ActionError error={saveError} />
             <p className="detail-cta__disclaimer">Prototype demonstration. No real bookings or financial transactions.</p>
           </Card>
 

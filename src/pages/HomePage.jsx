@@ -7,15 +7,15 @@ import VerificationStory from '../components/marketing/VerificationStory.jsx';
 import { useCinematicMotion } from '../components/marketing/useCinematicMotion.js';
 import WalkthroughPlayer from '../components/media/WalkthroughPlayer.jsx';
 import PropertyCard from '../components/properties/PropertyCard.jsx';
+import ActionError from '../components/ui/ActionError.jsx';
 import Button from '../components/ui/Button.jsx';
 import Card from '../components/ui/Card.jsx';
 import EmptyState from '../components/ui/EmptyState.jsx';
 import ErrorState from '../components/ui/ErrorState.jsx';
 import Reveal from '../components/ui/Reveal.jsx';
 import Skeleton from '../components/ui/Skeleton.jsx';
+import { useSaveToggle } from '../features/renter/useSavedHomes.js';
 import { usePublicProperties } from '../features/properties/usePublicProperties.js';
-import { useAppData } from '../state/AppDataProvider.jsx';
-import A from '../state/actions.js';
 
 const TRUST_CARDS = [
   {
@@ -36,7 +36,7 @@ const TRUST_CARDS = [
 ];
 
 function FeaturedRentals() {
-  const { state, dispatch } = useAppData();
+  const { savedIds, toggle, error: saveError } = useSaveToggle();
   const { data, isPending, isError, refetch } = usePublicProperties();
 
   if (isPending) return <Skeleton lines={6} label="Loading featured rentals" />;
@@ -53,19 +53,17 @@ function FeaturedRentals() {
 
   return (
     <>
+      <ActionError error={saveError} />
       <p className="featured-section__count">{data.totalInspected} inspected sample listings</p>
       <div className="grid-3">
-        {data.featured.map((property) => {
-          const isSaved = state.savedPropertyIds.includes(property.id);
-          return (
-            <PropertyCard
-              key={property.id}
-              property={property}
-              isSaved={isSaved}
-              onSave={() => dispatch({ type: isSaved ? A['PROPERTY/UNSAVE'] : A['PROPERTY/SAVE'], id: property.id })}
-            />
-          );
-        })}
+        {data.featured.map((property) => (
+          <PropertyCard
+            key={property.id}
+            property={property}
+            isSaved={savedIds.has(property.id)}
+            onSave={toggle}
+          />
+        ))}
       </div>
     </>
   );

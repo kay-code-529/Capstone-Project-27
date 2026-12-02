@@ -406,6 +406,35 @@ export function createPropertyService({
     return buildDetail(await findPublicRow(id));
   }
 
+  async function listOwnProperties(ownerId, pagination = {}) {
+    const { page, pageSize } = normalizePagination(pagination);
+    const rows = (await propertyRepository.findAll())
+      .map(plain)
+      .filter((row) => String(row.landlordId) === String(ownerId));
+    const entries = await Promise.all(
+      rows.slice((page - 1) * pageSize, page * pageSize).map((row) => withReport(row)),
+    );
+    return {
+      data: entries.map((entry) => toPublicProperty(entry.row, entry.report)),
+      pagination: {
+        page,
+        pageSize,
+        totalItems: rows.length,
+        totalPages: Math.ceil(rows.length / pageSize),
+      },
+    };
+  }
+
+  async function getOwnProperty(ownerId, id) {
+    const row = await findRow(id);
+    // A 404 keeps the existence of another landlord's private listing hidden.
+    if (String(row.landlordId) !== String(ownerId)) {
+      throw new ApiError(404, 'NOT_FOUND', 'Property not found.');
+    }
+    const inspection = inspectionRepository ? plain(await inspectionRepository.latest(id)) : null;
+    return { ...(await buildDetail(row)), inspectionNotes: inspection?.notes ?? null };
+  }
+
   async function getTrustReport(id) {
     const row = await findPublicRow(id);
     const entry = await withReport(row);
@@ -496,6 +525,8 @@ export function createPropertyService({
   return {
     listProperties,
     getPropertyDetail,
+    listOwnProperties,
+    getOwnProperty,
     getTrustReport,
     getTimeline,
     createProperty,
@@ -523,6 +554,8 @@ export function createDefaultPropertyService() {
   return {
     listProperties: (...args) => resolve().then((service) => service.listProperties(...args)),
     getPropertyDetail: (...args) => resolve().then((service) => service.getPropertyDetail(...args)),
+    listOwnProperties: (...args) => resolve().then((service) => service.listOwnProperties(...args)),
+    getOwnProperty: (...args) => resolve().then((service) => service.getOwnProperty(...args)),
     getTrustReport: (...args) => resolve().then((service) => service.getTrustReport(...args)),
     getTimeline: (...args) => resolve().then((service) => service.getTimeline(...args)),
     createProperty: (...args) => resolve().then((service) => service.createProperty(...args)),

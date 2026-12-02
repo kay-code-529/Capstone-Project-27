@@ -91,7 +91,16 @@ export function createMediaService({
     return plain(row);
   }
 
-  async function storeUpload(file, kind, uploaderId) {
+  async function assertOwnsProperty(actorId, propertyId) {
+    const property = propertyRepository
+      ? plain(await propertyRepository.findById(propertyId))
+      : null;
+    if (!property || String(property.landlordId) !== actorId) {
+      throw new ApiError(404, 'NOT_FOUND', 'Property not found.');
+    }
+  }
+
+  async function storeUpload(file, kind, uploaderId, propertyId = null) {
     const actorId = requireActor(uploaderId);
     if (!MEDIA_KINDS.has(String(kind ?? ''))) {
       throw new ApiError(422, 'VALIDATION_FAILED', 'Request validation failed.', [
@@ -130,13 +139,15 @@ export function createMediaService({
       throw new ApiError(413, 'PAYLOAD_TOO_LARGE', 'Uploads are limited to 10 MB.');
     }
 
+    if (propertyId) await assertOwnsProperty(actorId, propertyId);
+
     const storageKey = createStorageKey(extension);
     const checksum = createHash('sha256').update(file.buffer).digest('hex');
     await storage.put(storageKey, file.buffer);
     const created = await mediaRepository.create(
       {
         kind: String(kind),
-        propertyId: file.propertyId ?? null,
+        propertyId: propertyId || null,
         uploaderId: actorId,
         storageKey,
         originalName: String(file.originalname).slice(0, 255),

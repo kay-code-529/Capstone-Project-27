@@ -323,3 +323,34 @@ test('RoleRoute shows a session loading state before deciding access', () => {
   expect(screen.getByRole('status')).toHaveTextContent(/checking your session/i);
   expect(screen.queryByText('Admin area')).not.toBeInTheDocument();
 });
+
+test('signing out drops one user\'s cached records but keeps public listings', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(['renter', 'saved'], { data: [] });
+  client.setQueryData(['viewingRequests'], { data: [] });
+  client.setQueryData(['properties', 'featured'], { data: [] });
+  vi.stubGlobal('fetch', vi.fn(async (url) => {
+    if (url === '/api/auth/logout') return { ok: true, status: 204, json: async () => null };
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ user: { id: 'renter-1', role: 'RENTER', fullName: 'Ama' } }),
+    };
+  }));
+  function SignOut() {
+    const { status, logout } = useAuth();
+    return <button type="button" onClick={logout}>{status}</button>;
+  }
+  render(
+    <QueryClientProvider client={client}>
+      <AuthProvider><SignOut /></AuthProvider>
+    </QueryClientProvider>,
+  );
+
+  await userEvent.click(await screen.findByRole('button', { name: 'authenticated' }));
+  await screen.findByRole('button', { name: 'anonymous' });
+
+  expect(client.getQueryData(['renter', 'saved'])).toBeUndefined();
+  expect(client.getQueryData(['viewingRequests'])).toBeUndefined();
+  expect(client.getQueryData(['properties', 'featured'])).toBeDefined();
+});

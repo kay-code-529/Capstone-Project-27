@@ -1,50 +1,147 @@
-import { render, screen } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
-import { AppProviders } from '../../../tests/AppProviders.jsx';
-import { useAppData } from '../../state/AppDataProvider.jsx';
-import { appReducer, initialAppState } from '../../state/reducer.js';
-import A from '../../state/actions.js';
+import { afterEach, expect, test, vi } from 'vitest';
+import { apiUser, failure, listOf, renderAt, stubApi } from '../../../tests/stubApi.jsx';
+// Loads Recharts up front so the page's lazy chart cannot eat a test's timeout.
+import '../../components/admin/CountChart.jsx';
 import AdminDashboardPage from './AdminDashboardPage.jsx';
 
-test('admin can verify an inspection-complete policy-compliant listing', () => {
-  const allTrue = { premisesMatchPhotos: true, utilitiesConfirmed: true, landlordIdChecked: true, advanceWithinPolicy: true, noDuplicateListing: true };
-  const seed = {
-    ...initialAppState,
-    properties: initialAppState.properties.map((p) => (p.id === 'RS-771' ? { ...p, advanceMonths: 6 } : p)),
+const PENDING = { id: 'p-1', reference: 'RS-1', title: 'Pending Home', advanceMonths: 6, duplicateFlag: false };
+
+function overview(overrides = {}) {
+  return {
+    counts: {
+      properties: 41,
+      pendingVerification: 1,
+      openDuplicates: 1,
+      highRisk: 7,
+      openReports: 2,
+      viewingRequests: 13,
+    },
+    byStatus: { verified: 29, inspection_complete: 1, submitted: 11 },
+    byRisk: { Low: 34, Medium: 4, High: 3, 'Not assessed': 0 },
+    pendingVerification: [PENDING],
+    openDuplicates: [
+      {
+        id: 'd-1',
+        reason: 'Same caretaker phone.',
+        property: { id: 'p-2', reference: 'RS-901', title: 'Flat A' },
+        matchedProperty: { id: 'p-3', reference: 'RS-902', title: 'Flat B' },
+      },
+    ],
+    highRisk: [
+      {
+        property: { id: 'p-4', reference: 'RS-771', title: 'Risky Home', area: 'Dansoman', monthlyRent: 1200 },
+        trust: {
+          score: 45,
+          band: 'High',
+          factors: [{ label: 'Advance policy', deduction: 30, detail: '24 months requested' }],
+        },
+      },
+    ],
+    ...overrides,
   };
-  const inspected = appReducer(seed, { type: A['INSPECTION/COMPLETE'], id: 'RS-771', actorRole: 'inspector', items: allTrue, notes: 'All verified on site.' });
-  const verified = appReducer(inspected, { type: A['ADMIN/VERIFY'], id: 'RS-771', actorRole: 'admin' });
-  expect(verified.properties.find((p) => p.id === 'RS-771').status).toBe('verified');
-});
-
-test('duplicate review actions update state', () => {
-  const kept = appReducer(initialAppState, { type: A['ADMIN/KEEP_BOTH'], ids: ['RS-901'], actorRole: 'admin' });
-  expect(kept.notifications.length).toBeGreaterThan(initialAppState.notifications.length);
-});
-
-test('high-risk review can be actioned', () => {
-  const next = appReducer(initialAppState, { type: A['ADMIN/RESOLVE_HIGH_RISK'], id: 'RS-771', decision: 'hold', actorRole: 'admin' });
-  expect(next).not.toBe(initialAppState);
-});
-
-test('admin dashboard renders key queues', () => {
-  render(<MemoryRouter><AppProviders><AdminDashboardPage /></AppProviders></MemoryRouter>);
-  expect(screen.getByText(/Portfolio overview/i)).toBeInTheDocument();
-  expect(screen.getByText(/Flagged duplicates/i)).toBeInTheDocument();
-  expect(screen.getByRole('heading', { name: /High-risk listings/i })).toBeInTheDocument();
-});
-
-function SeedInspectionComplete() {
-  const { state, dispatch } = useAppData();
-  const target = state.properties.find((p) => p.id === 'RS-771');
-  if (target?.status === 'inspection_complete') return <span data-testid="status">{target.status}</span>;
-  return <button type="button" onClick={() => dispatch({ type: A['INSPECTION/COMPLETE'], actorRole: 'inspector', id: 'RS-771', items: { premisesMatchPhotos: true, utilitiesConfirmed: true, landlordIdChecked: true, advanceWithinPolicy: true, noDuplicateListing: true }, notes: 'All checks passed on site.' })}>seed-inspected</button>;
 }
 
-test('admin can verify from rendered queue', async () => {
-  render(<MemoryRouter><AppProviders><SeedInspectionComplete /><AdminDashboardPage /></AppProviders></MemoryRouter>);
-  await userEvent.click(screen.getByRole('button', { name: 'seed-inspected' }));
-  await userEvent.click(screen.getAllByRole('button', { name: /verify listing/i })[0]);
-  expect(screen.queryByText(/RS-771 • 1-Bedroom Self-Contained, Dansoman/i)).not.toBeInTheDocument();
+const REPORT = {
+  id: 'r-1',
+  caseRef: 'RS-CASE-1',
+  issueType: 'Identity concern',
+  description: 'Unclear owner.',
+  status: 'awaiting_review',
+};
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+function routes(overrides = {}) {
+  return {
+    'GET /api/admin/overview': overview(),
+    'GET /api/reports': listOf([REPORT]),
+    ...overrides,
+  };
+}
+
+test('overview counts and chart values come from the API', async () => {
+  stubApi(apiUser('admin'), routes());
+  renderAt('/admin', '/admin', <AdminDashboardPage />);
+
+  const portfolio = await screen.findByRole('region', { name: /portfolio overview/i });
+  expect(within(portfolio).getByText('41')).toBeInTheDocument();
+  expect(within(portfolio).getByText('verified (71%)')).toBeInTheDocument();
+  expect(within(portfolio).getByText('13')).toBeInTheDocument();
+
+  const status = screen.getByRole('table', { name: /listings by status/i });
+  expect(within(status).getByRole('row', { name: /verified 29/i })).toBeInTheDocument();
+  const risk = screen.getByRole('table', { name: /listings by risk/i });
+  expect(within(risk).getByRole('row', { name: /high 3/i })).toBeInTheDocument();
+});
+
+test('verifying refreshes the queue, and a refusal is shown', async () => {
+  let refuse = true;
+  let current = overview();
+  stubApi(apiUser('admin'), routes({
+    'GET /api/admin/overview': () => current,
+    'POST /api/admin/properties/p-1/verify': () => {
+      if (refuse) return failure(409, 'INVALID_STATE', 'Verification is blocked.');
+      current = overview({ pendingVerification: [] });
+      return { property: { id: 'p-1', status: 'verified' } };
+    },
+  }));
+  renderAt('/admin', '/admin', <AdminDashboardPage />);
+
+  await userEvent.click(await screen.findByRole('button', { name: /verify listing/i }));
+  expect(await screen.findByText(/verification is blocked/i)).toBeInTheDocument();
+  refuse = false;
+  await userEvent.click(screen.getByRole('button', { name: /verify listing/i }));
+  expect(await screen.findByText(/no listings awaiting final verification/i)).toBeInTheDocument();
+});
+
+test('a policy-blocked listing cannot be verified from the page', async () => {
+  stubApi(apiUser('admin'), routes({
+    'GET /api/admin/overview': overview({ pendingVerification: [{ ...PENDING, advanceMonths: 24 }] }),
+  }));
+  renderAt('/admin', '/admin', <AdminDashboardPage />);
+  expect(await screen.findByRole('button', { name: /verify listing/i })).toBeDisabled();
+});
+
+test('reject, duplicate and high-risk decisions need a recorded reason', async () => {
+  const calls = stubApi(apiUser('admin'), routes({
+    'POST /api/admin/properties/p-1/reject': { property: { id: 'p-1' } },
+    'POST /api/admin/duplicates/d-1/resolve': { duplicate: { id: 'd-1' } },
+    'POST /api/admin/high-risk/p-4/resolve': { property: { id: 'p-4' } },
+  }));
+  renderAt('/admin', '/admin', <AdminDashboardPage />);
+
+  const steps = [
+    ['Reason for Pending Home', /reject listing/i, '/api/admin/properties/p-1/reject', { reason: 'Because.' }],
+    ['Reason for RS-901', /keep both/i, '/api/admin/duplicates/d-1/resolve', { decision: 'KEEP_BOTH', reason: 'Because.' }],
+    ['Reason for Risky Home', /mark reviewed/i, '/api/admin/high-risk/p-4/resolve', { reason: 'Because.' }],
+  ];
+  for (const [label, button, path, body] of steps) {
+    const field = await screen.findByLabelText(label);
+    await userEvent.click(screen.getByRole('button', { name: button }));
+    expect(calls.some((call) => call.path === path)).toBe(false);
+    await userEvent.type(field, 'Because.');
+    await userEvent.click(screen.getByRole('button', { name: button }));
+    await waitFor(() => expect(calls.find((call) => call.path === path)?.body).toEqual(body));
+  }
+});
+
+test('a report status change is sent to the API', async () => {
+  const calls = stubApi(apiUser('admin'), routes({
+    'PATCH /api/reports/r-1/status': { report: { ...REPORT, status: 'resolved' } },
+  }));
+  renderAt('/admin', '/admin', <AdminDashboardPage />);
+  await userEvent.selectOptions(await screen.findByLabelText(/status for RS-CASE-1/i), 'resolved');
+  await waitFor(() =>
+    expect(calls.find((call) => call.method === 'PATCH')?.body).toEqual({ status: 'resolved' }));
+});
+
+test('an overview failure shows an error instead of zeros', async () => {
+  stubApi(apiUser('admin'), routes({ 'GET /api/admin/overview': failure(503, 'WORKFLOW_UNAVAILABLE', 'Down.') }));
+  renderAt('/admin', '/admin', <AdminDashboardPage />);
+  expect(await screen.findByText(/WORKFLOW_UNAVAILABLE/)).toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: /portfolio overview/i })).not.toBeInTheDocument();
 });

@@ -435,7 +435,9 @@ describe('viewing request API', () => {
   });
 
   it('persists a valid request and shows it only to the owning landlord', async () => {
-    const { app, repositories } = setup();
+    const state = seedState();
+    state.properties[0].status = 'verified';
+    const { app, repositories } = setup(state);
     const renterAgent = request.agent(app);
     const renterToken = await csrfToken(renterAgent);
     await login(renterAgent, renterToken, EMAILS.renter);
@@ -1130,5 +1132,143 @@ describe('report count repair and locked reads', () => {
     });
     expect(property.reportCount).toBe(1);
     expect(transaction).toHaveBeenCalledTimes(1);
+  });
+});
+
+async function agentFor(app, email) {
+  const agent = request.agent(app);
+  const token = await csrfToken(agent);
+  await login(agent, token, email);
+  return { agent, token };
+}
+
+describe('dashboard workflow support', () => {
+  it('hides unverified listings from viewing requests and names the listing in lists', async () => {
+    const { app, repositories } = setup();
+    const { agent, token } = await agentFor(app, EMAILS.renter);
+
+    const blocked = await agent
+      .post('/api/viewing-requests')
+      .set('X-XSRF-TOKEN', token)
+      .send({
+        propertyId: 'prop-1',
+        preferredDate: isoDate(2),
+        preferredTime: '10:00',
+        phone: '0245550100',
+      });
+    expect(blocked.status).toBe(404);
+    expect(repositories.viewing.created).toEqual([]);
+
+    const list = await agent.get('/api/viewing-requests');
+    expect(list.body.data[0].property).toEqual({
+      id: 'prop-1',
+      reference: 'RS-2894',
+      title: 'Modern 2-Bedroom Apartment',
+      area: 'East Legon',
+    });
+  });
+
+  it.each([
+    ['an advance above the demo policy', { advanceMonths: 24 }],
+    ['an open duplicate flag', { duplicateFlag: true }],
+  ])('blocks verification for %s', async (_label, override) => {
+    const state = seedState();
+    Object.assign(state.properties[2], override);
+    state.inspections.push({
+      id: 'insp-3',
+      propertyId: 'prop-3',
+      inspectorId: IDS.inspector,
+      status: 'completed',
+      items: allChecksTrue(),
+      notes: 'All checked.',
+      completedAt: '2026-11-07T00:00:00.000Z',
+    });
+    const { app } = setup(state);
+    const { agent, token } = await agentFor(app, EMAILS.admin);
+
+    const response = await agent
+      .post('/api/admin/properties/prop-3/verify')
+      .set('X-XSRF-TOKEN', token)
+      .send({});
+
+    expect(response.status).toBe(409);
+    expect(state.properties[2].status).toBe('inspection_complete');
+  });
+
+  it('does not let an inspector pass policy checks the record contradicts', async () => {
+    const state = seedState();
+    Object.assign(state.properties[0], { advanceMonths: 24, duplicateFlag: true });
+    const { app, repositories } = setup(state);
+    const { agent, token } = await agentFor(app, EMAILS.inspector);
+
+    const response = await agent
+      .post('/api/inspections/insp-1/complete')
+      .set('X-XSRF-TOKEN', token)
+      .send({ items: allChecksTrue(), notes: 'All good.' });
+
+    expect(response.status).toBe(422);
+    expect(response.body.error.details.map((detail) => detail.field)).toEqual([
+      'Advance within the 6-month demo policy',
+      'No duplicate listing found',
+    ]);
+    expect(repositories.inspection.updates).toEqual([]);
+  });
+
+  it('lets an inspector claim a submitted listing exactly once', async () => {
+    const state = seedState();
+    state.properties.push(makeProperty({ id: 'prop-4', title: 'New listing', status: 'submitted' }));
+    const { app } = setup(state);
+    const { agent, token } = await agentFor(app, EMAILS.inspector);
+
+    const queue = await agent.get('/api/inspections/queue');
+    expect(queue.status).toBe(200);
+    expect(queue.body.data.map((row) => row.id)).toEqual(['prop-4']);
+
+    const claim = () =>
+      agent.post('/api/inspections').set('X-XSRF-TOKEN', token).send({ propertyId: 'prop-4' });
+    const first = await claim();
+    expect(first.status).toBe(201);
+    expect(first.body.inspection).toMatchObject({
+      propertyId: 'prop-4',
+      inspectorId: IDS.inspector,
+      status: 'scheduled',
+      property: { title: 'New listing', advanceMonths: 6 },
+    });
+    expect(state.properties[3].status).toBe('inspection_scheduled');
+
+    expect((await claim()).status).toBe(409);
+    expect(state.inspections.filter((row) => row.propertyId === 'prop-4')).toHaveLength(1);
+    expect((await agent.get('/api/inspections/queue')).body.data).toEqual([]);
+    const list = await agent.get('/api/inspections');
+    expect(list.body.data.every((row) => row.property?.title)).toBe(true);
+  });
+
+  it('denies the inspection queue and claims to a landlord', async () => {
+    const { app, repositories } = setup();
+    const { agent, token } = await agentFor(app, EMAILS.landlordA);
+
+    expect((await agent.get('/api/inspections/queue')).status).toBe(403);
+    const claim = await agent
+      .post('/api/inspections')
+      .set('X-XSRF-TOKEN', token)
+      .send({ propertyId: 'prop-1' });
+    expect(claim.status).toBe(403);
+    expect(repositories.inspection.created).toEqual([]);
+  });
+
+  it('gives the admin chart totals and named moderation records', async () => {
+    const { app } = setup();
+    const { agent } = await agentFor(app, EMAILS.admin);
+
+    const { body } = await agent.get('/api/admin/overview');
+
+    expect(body.byStatus).toEqual({ inspection_scheduled: 2, inspection_complete: 1 });
+    expect(body.byRisk).toEqual({ Low: 1, Medium: 1, High: 1, 'Not assessed': 0 });
+    expect(body.pendingVerification[0]).toMatchObject({
+      title: 'Affordable 1-Bedroom Hall',
+      advanceMonths: 6,
+    });
+    expect(body.openDuplicates[0].property.title).toBe('Embassy Gardens Annex Flat');
+    expect(body.openDuplicates[0].matchedProperty.reference).toBe('RS-2894');
   });
 });

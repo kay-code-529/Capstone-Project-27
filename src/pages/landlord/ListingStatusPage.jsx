@@ -1,42 +1,46 @@
 import { Link, useParams } from 'react-router-dom';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
-import { useAppData } from '../../state/AppDataProvider.jsx';
+import QueryState from '../../components/ui/QueryState.jsx';
+import StatusPill from '../../components/ui/StatusPill.jsx';
+import { useMyListing } from '../../features/landlord/useListings.js';
+
+const NEXT = {
+  draft: 'Your draft is saved. Submit it to request an inspection.',
+  submitted: 'Submission received. Next: inspection scheduling',
+  resubmitted: 'Corrections received. Next: inspection scheduling',
+  inspection_scheduled: 'An inspector has been assigned to this listing.',
+  inspection_complete: 'Inspection complete. Next: final administrator decision.',
+  changes_requested: 'Review the inspection findings and resubmit.',
+  verified: 'This listing is verified and publicly visible.',
+  rejected: 'This listing was not approved and is not published.',
+};
 
 export default function ListingStatusPage() {
   const { id } = useParams();
-  const { state } = useAppData();
-  const property = state.properties.find((item) => item.id === id);
-
-  if (!property) {
-    return <DashboardLayout role="landlord" title="Listing status"><p>Listing not found.</p></DashboardLayout>;
-  }
-
-  const changesRequested = property.status === 'changes_requested';
+  const listing = useMyListing(id);
 
   return (
     <DashboardLayout role="landlord" title="Listing status">
-      <article className="card stack">
-        <h2>{property.title}</h2>
-        <p>Status: {property.status}</p>
-        {property.status === 'submitted' && (
-          <>
-            <p><strong>Submission received</strong></p>
-            <p>Next: inspection scheduling</p>
-          </>
+      <QueryState query={listing} label="this listing">
+        {(property) => (
+          <article className="card stack">
+            <h2>{property.title}</h2>
+            <p><StatusPill status={property.status} /></p>
+            <p>{NEXT[property.status]}</p>
+            {property.status === 'changes_requested' && (
+              <>
+                <h3>What needs fixing</h3>
+                <p>{property.inspectionNotes ?? 'The inspector left no notes.'}</p>
+                <div><Link className="btn btn--primary" to={`/landlord/submit?edit=${property.id}`}>Edit and resubmit</Link></div>
+              </>
+            )}
+            {property.status === 'draft' && (
+              <div><Link className="btn btn--primary" to={`/landlord/submit?edit=${property.id}`}>Finish this draft</Link></div>
+            )}
+            <p className="form-note">Only an approved inspection can move this listing to Verified.</p>
+          </article>
         )}
-        {changesRequested && (
-          <>
-            <p><strong>Changes requested • advance term needs review</strong></p>
-            <p>Review the inspection findings and resubmit.</p>
-            <ul>
-              <li>Update requested advance to 6 months or below for this demo.</li>
-              <li>Upload clearer landlord identification.</li>
-              <li>Save corrections and send for fresh review.</li>
-            </ul>
-            <Link className="btn btn--primary" to={`/landlord/submit?edit=${property.id}`}>Edit and resubmit</Link>
-          </>
-        )}
-      </article>
+      </QueryState>
     </DashboardLayout>
   );
 }

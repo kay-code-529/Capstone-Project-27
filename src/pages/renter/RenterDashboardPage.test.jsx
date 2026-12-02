@@ -1,85 +1,221 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
-import { afterEach, beforeEach, vi } from 'vitest';
-import { AppProviders } from '../../../tests/AppProviders.jsx';
-import { useAppData } from '../../state/AppDataProvider.jsx';
-import A from '../../state/actions.js';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { apiUser, failure, listOf, renderAt, stubApi } from '../../../tests/stubApi.jsx';
+import HandoverPage from './HandoverPage.jsx';
 import RenterDashboardPage from './RenterDashboardPage.jsx';
 import ReportPage from './ReportPage.jsx';
+import RequestsPage from './RequestsPage.jsx';
 
-function jsonResponse(status, payload) {
+const HOME = {
+  id: 'p-1',
+  propertyId: 'p-1',
+  reference: 'RS-1',
+  title: 'API Saved Home',
+  type: 'Apartment / Flat',
+  area: 'East Legon',
+  city: 'Accra',
+  monthlyRent: 3200,
+  bedrooms: 2,
+  bathrooms: 1,
+  advanceMonths: 6,
+  status: 'verified',
+  landlord: { name: 'K. Mensah', idChecked: true },
+  trust: { score: 100, band: 'Low', factors: [] },
+};
+
+function viewing(overrides = {}) {
   return {
-    ok: status >= 200 && status < 300,
-    status,
-    json: async () => payload,
+    id: 'v-1',
+    propertyId: 'p-1',
+    preferredDate: '2030-01-05',
+    preferredTime: '10:00',
+    phone: '0245550187',
+    message: null,
+    status: 'pending',
+    property: { id: 'p-1', reference: 'RS-1', title: 'API Saved Home', area: 'East Legon' },
+    ...overrides,
   };
 }
 
-function stubSession(user = null) {
-  const fetchMock = vi.fn((url) => {
-    if (url === '/api/auth/me') {
-      return Promise.resolve(
-        user
-          ? jsonResponse(200, { user })
-          : jsonResponse(401, {
-              error: { code: 'UNAUTHENTICATED', message: 'Authentication required.', details: null },
-            }),
-      );
-    }
-    return Promise.reject(new Error(`Unexpected request ${url}`));
-  });
-  vi.stubGlobal('fetch', fetchMock);
-  return fetchMock;
-}
-
-function SeedSaved() {
-  const { dispatch } = useAppData();
-  return <button type="button" onClick={() => dispatch({ type: A['PROPERTY/SAVE'], id: 'RS-2894' })}>seed-save</button>;
-}
-
-beforeEach(() => {
-  stubSession();
-});
+const SIMULATION = {
+  id: 's-1',
+  reference: 'SIM-1',
+  propertyId: 'p-1',
+  amount: 19200,
+  status: 'deposit_held',
+  moneyCollected: false,
+  checks: {
+    'Premises match the listing': false,
+    'Keys collected': false,
+    'Utilities working': false,
+    'Inventory complete': false,
+    'No damage observed': false,
+  },
+};
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  vi.restoreAllMocks();
 });
 
-test('saved properties appear on renter dashboard', async () => {
-  render(
-    <MemoryRouter>
-      <AppProviders>
-        <SeedSaved />
-        <RenterDashboardPage />
-      </AppProviders>
-    </MemoryRouter>,
-  );
+describe('renter dashboard', () => {
+  test('shows saved homes and server request statuses', async () => {
+    stubApi(apiUser('renter'), {
+      'GET /api/renter/saved': listOf([HOME]),
+      'GET /api/viewing-requests': listOf([viewing({ status: 'confirmed' })]),
+    });
+    renderAt('/renter', '/renter', <RenterDashboardPage />);
 
-  await userEvent.click(screen.getByRole('button', { name: 'seed-save' }));
-  expect(screen.getByText(/Modern 2-Bedroom Apartment/i)).toBeInTheDocument();
-});
-
-test('report submission creates a case and shows saved state', async () => {
-  stubSession({
-    id: 'renter-1',
-    email: 'renter@demo.rentsafe.gh',
-    fullName: 'Kofi Mensah',
-    role: 'RENTER',
-    status: 'ACTIVE',
+    expect(await screen.findByRole('heading', { name: 'API Saved Home' })).toBeInTheDocument();
+    expect(await screen.findByText('Confirmed • Meeting details available')).toBeInTheDocument();
   });
-  render(
-    <MemoryRouter>
-      <AppProviders>
-        <ReportPage />
-      </AppProviders>
-    </MemoryRouter>,
-  );
 
-  await userEvent.selectOptions(screen.getByLabelText(/issue type/i), 'Property does not match the listing');
-  await userEvent.type(screen.getByLabelText(/what happened\?/i), 'The meter reading does not match the listing.');
-  await userEvent.type(screen.getByLabelText(/contact email/i), 'kofi@example.com');
-  await userEvent.click(screen.getByRole('button', { name: /submit report/i }));
-  expect(screen.getByText(/Your report has been saved for review/i)).toBeInTheDocument();
+  test('shows empty states when the API has no records', async () => {
+    stubApi(apiUser('renter'), {
+      'GET /api/renter/saved': listOf([]),
+      'GET /api/viewing-requests': listOf([]),
+    });
+    renderAt('/renter', '/renter', <RenterDashboardPage />);
+
+    expect(await screen.findByText(/no saved properties yet/i)).toBeInTheDocument();
+    expect(await screen.findByText(/no viewing requests yet/i)).toBeInTheDocument();
+  });
+
+  test('a failed read shows an error with retry', async () => {
+    let fail = true;
+    stubApi(apiUser('renter'), {
+      'GET /api/renter/saved': () => (fail ? failure(503, 'SAVED_PROPERTIES_UNAVAILABLE', 'Down.') : listOf([HOME])),
+      'GET /api/viewing-requests': listOf([]),
+    });
+    renderAt('/renter', '/renter', <RenterDashboardPage />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('SAVED_PROPERTIES_UNAVAILABLE');
+    fail = false;
+    await userEvent.click(within(alert).getByRole('button', { name: /try again/i }));
+    expect(await screen.findByRole('heading', { name: 'API Saved Home' })).toBeInTheDocument();
+  });
+});
+
+describe('viewing requests', () => {
+  test('cancel and reschedule go through the API, and closed requests offer neither', async () => {
+    let row = viewing();
+    const calls = stubApi(apiUser('renter'), {
+      'GET /api/viewing-requests': () => listOf([row, viewing({ id: 'v-2', status: 'declined' })]),
+      'PATCH /api/viewing-requests/v-1/reschedule': (body) => {
+        row = viewing({ status: 'rescheduled', preferredDate: body.preferredDate });
+        return { request: row };
+      },
+      'PATCH /api/viewing-requests/v-1/cancel': () => {
+        row = viewing({ status: 'cancelled' });
+        return { request: row };
+      },
+    });
+    renderAt('/renter/requests', '/renter/requests', <RequestsPage />);
+
+    expect(await screen.findAllByRole('button', { name: /cancel viewing/i })).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: /reschedule viewing/i }));
+    fireEvent.change(screen.getByLabelText(/preferred date/i), { target: { value: '2020-01-01' } });
+    await userEvent.click(screen.getByRole('button', { name: /save changes/i }));
+    expect(screen.getByText(/choose a future date/i)).toBeInTheDocument();
+    expect(calls.some((call) => call.method === 'PATCH')).toBe(false);
+
+    fireEvent.change(screen.getByLabelText(/preferred date/i), { target: { value: '2030-02-02' } });
+    await userEvent.click(screen.getByRole('button', { name: /save changes/i }));
+    expect(await screen.findByText(/2030-02-02/)).toBeInTheDocument();
+    expect(calls.find((call) => call.path.endsWith('/reschedule')).body).toEqual({
+      preferredDate: '2030-02-02',
+      preferredTime: '10:00',
+    });
+
+    await userEvent.click(screen.getByRole('button', { name: /cancel viewing/i }));
+    expect(await screen.findByText('Cancelled')).toBeInTheDocument();
+  });
+});
+
+describe('reports', () => {
+  test('a report is stored by the API and shows its case reference', async () => {
+    const reports = [];
+    const calls = stubApi(apiUser('renter'), {
+      'GET /api/renter/saved': listOf([HOME]),
+      'GET /api/viewing-requests': listOf([]),
+      'GET /api/reports': () => listOf(reports),
+      'POST /api/reports': (body) => {
+        const report = { id: 'r-1', caseRef: 'RS-CASE-9', status: 'awaiting_review', ...body };
+        reports.push(report);
+        return { status: 201, payload: { report } };
+      },
+    });
+    renderAt('/renter/reports', '/renter/reports', <ReportPage />);
+
+    await screen.findByRole('option', { name: 'API Saved Home' });
+    await userEvent.selectOptions(screen.getByLabelText(/related listing/i), 'p-1');
+    await userEvent.type(screen.getByLabelText(/what happened\?/i), 'The meter does not match.');
+    await userEvent.click(screen.getByRole('button', { name: /submit report/i }));
+
+    expect(await screen.findByText(/your report has been saved for review/i)).toBeInTheDocument();
+    expect((await screen.findAllByText(/RS-CASE-9/)).length).toBeGreaterThan(0);
+    expect(calls.find((call) => call.method === 'POST').body).toMatchObject({
+      propertyId: 'p-1',
+      description: 'The meter does not match.',
+      contactEmail: 'renter@example.com',
+    });
+  });
+});
+
+describe('handover simulation', () => {
+  test('a retry after a lost response reuses the idempotency key', async () => {
+    let attempt = 0;
+    const simulations = [];
+    const calls = stubApi(apiUser('renter'), {
+      'GET /api/viewing-requests': listOf([viewing({ status: 'confirmed' })]),
+      'GET /api/escrow-simulations': () => listOf(simulations),
+      'POST /api/escrow-simulations': () => {
+        attempt += 1;
+        if (attempt === 1) return failure(503, 'ESCROW_UNAVAILABLE', 'Connection lost.');
+        simulations.push(SIMULATION);
+        return { status: 201, payload: { simulation: SIMULATION } };
+      },
+    });
+    renderAt('/renter/handover', '/renter/handover', <HandoverPage />);
+
+    await userEvent.click(await screen.findByRole('button', { name: /start hold simulation/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('ESCROW_UNAVAILABLE');
+    await userEvent.click(screen.getByRole('button', { name: /start hold simulation/i }));
+    expect(await screen.findByRole('heading', { name: /walkthrough checks/i })).toBeInTheDocument();
+
+    const keys = calls
+      .filter((call) => call.method === 'POST')
+      .map((call) => call.headers['Idempotency-Key']);
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).toBe(keys[0]);
+  });
+
+  test('move-in needs all five checks before the API is called', async () => {
+    let simulation = SIMULATION;
+    const calls = stubApi(apiUser('renter'), {
+      'GET /api/viewing-requests': listOf([]),
+      'GET /api/escrow-simulations': () => listOf([simulation]),
+      'PATCH /api/escrow-simulations/s-1/walkthrough': (body) => {
+        simulation = { ...simulation, status: 'walkthrough_in_progress', checks: body.checks };
+        return { simulation };
+      },
+      'PATCH /api/escrow-simulations/s-1/handover': () => {
+        simulation = { ...simulation, status: 'funds_released' };
+        return { simulation };
+      },
+    });
+    renderAt('/renter/handover', '/renter/handover', <HandoverPage />);
+
+    await userEvent.click(await screen.findByRole('button', { name: /save walkthrough checks/i }));
+    expect(screen.getByText(/all five walkthrough checks are required/i)).toBeInTheDocument();
+    expect(calls.some((call) => call.method === 'PATCH')).toBe(false);
+
+    for (const box of screen.getAllByRole('checkbox')) await userEvent.click(box);
+    await userEvent.click(screen.getByRole('button', { name: /save walkthrough checks/i }));
+    await userEvent.click(await screen.findByRole('button', { name: /confirm walkthrough and move-in/i }));
+    expect(await screen.findByText(/move-in complete/i)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText(/no real transaction has taken place/i)).toBeInTheDocument());
+  });
 });

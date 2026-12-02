@@ -214,6 +214,20 @@ export function createEscrowService({
     });
   }
 
+  async function listSimulations(renterId) {
+    const actorId = requireActor(renterId);
+    const data = ((await escrowRepository.listByRenter(actorId)) ?? []).map(toPublicSimulation);
+    return {
+      data,
+      pagination: {
+        page: 1,
+        pageSize: data.length || 12,
+        totalItems: data.length,
+        totalPages: data.length ? 1 : 0,
+      },
+    };
+  }
+
   async function getSimulation(actor, id) {
     requireActor(actor?.id);
     const row = await getRow(id);
@@ -277,7 +291,7 @@ export function createEscrowService({
     return toPublicSimulation(updated);
   }
 
-  return { createEscrowSimulation, getSimulation, updateWalkthrough, confirmHandover };
+  return { createEscrowSimulation, listSimulations, getSimulation, updateWalkthrough, confirmHandover };
 }
 
 /** Default Sequelize-backed adapters. No connection is opened at construction. */
@@ -324,6 +338,14 @@ export function createDefaultEscrowService() {
           async findById(id) {
             return models?.EscrowSimulation.findByPk(id) ?? null;
           },
+          async listByRenter(renterId) {
+            return (
+              models?.EscrowSimulation.findAll({
+                where: { renterId },
+                order: [['createdAt', 'DESC']],
+              }) ?? []
+            );
+          },
           async update(id, values, tx) {
             if (!models) return null;
             const row = await models.EscrowSimulation.findByPk(id, optionsForTransaction(tx));
@@ -341,6 +363,7 @@ export function createDefaultEscrowService() {
   return {
     createEscrowSimulation: (...args) =>
       resolve().then((service) => service.createEscrowSimulation(...args)),
+    listSimulations: (...args) => resolve().then((service) => service.listSimulations(...args)),
     getSimulation: (...args) => resolve().then((service) => service.getSimulation(...args)),
     updateWalkthrough: (...args) => resolve().then((service) => service.updateWalkthrough(...args)),
     confirmHandover: (...args) => resolve().then((service) => service.confirmHandover(...args)),

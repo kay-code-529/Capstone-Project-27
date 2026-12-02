@@ -1,4 +1,5 @@
 import { ApiError } from '../middleware/errors.js';
+import { createTrustService } from './trustService.js';
 
 const PUBLIC_NOTIFICATION_FIELDS = [
   'id',
@@ -31,6 +32,10 @@ function requirePropertyId(propertyId) {
   return value;
 }
 
+function isVerified(property) {
+  return String(property?.status ?? '').toLowerCase() === 'verified';
+}
+
 function collection(data) {
   return {
     data,
@@ -53,7 +58,7 @@ export function toPublicNotification(value) {
   return projected;
 }
 
-export function toPublicSavedProperty(row, property) {
+export function toPublicSavedProperty(row, property, trust = null) {
   const saved = plain(row) ?? {};
   const listing = plain(property) ?? {};
   const projected = {};
@@ -64,7 +69,12 @@ export function toPublicSavedProperty(row, property) {
     'type',
     'area',
     'city',
+    'addressLabel',
     'monthlyRent',
+    'bedrooms',
+    'bathrooms',
+    'advanceMonths',
+    'inspectedAt',
     'status',
   ]) {
     if (listing[field] !== undefined) projected[field] = listing[field];
@@ -72,6 +82,11 @@ export function toPublicSavedProperty(row, property) {
   projected.id = projected.id ?? saved.propertyId ?? null;
   projected.propertyId = saved.propertyId ?? listing.id ?? null;
   projected.savedAt = saved.createdAt ?? null;
+  projected.landlord = {
+    name: listing.landlordName ?? null,
+    idChecked: listing.landlordIdChecked === true,
+  };
+  projected.trust = trust;
   return projected;
 }
 
@@ -100,6 +115,8 @@ export function createNotificationService({ notificationRepository, now = () => 
 export function createSavedPropertyService({
   savedPropertyRepository,
   propertyRepository = null,
+  inspectionRepository = null,
+  trustService = createTrustService(),
 } = {}) {
   if (!savedPropertyRepository) {
     throw new ApiError(503, 'SAVED_PROPERTIES_UNAVAILABLE', 'Saved home storage is not configured.');
@@ -115,7 +132,11 @@ export function createSavedPropertyService({
   async function saveProperty(userId, propertyId) {
     const actorId = requireActor(userId);
     const id = requirePropertyId(propertyId);
-    await getProperty(id);
+    const property = await getProperty(id);
+    // Unverified listings are private (BL-012), so they cannot be saved or listed.
+    if (propertyRepository && !isVerified(property)) {
+      throw new ApiError(404, 'NOT_FOUND', 'Property not found.');
+    }
     await savedPropertyRepository.save(actorId, id);
     return { userId: actorId, propertyId: id, saved: true };
   }
@@ -130,9 +151,18 @@ export function createSavedPropertyService({
   async function listSavedProperties(userId) {
     const actorId = requireActor(userId);
     const rows = await savedPropertyRepository.list(actorId);
+    const entries = await Promise.all(
+      (rows ?? []).map(async (row) => ({ row, property: await getProperty(row.propertyId) })),
+    );
     const data = await Promise.all(
-      (rows ?? []).map(async (row) =>
-        toPublicSavedProperty(row, await getProperty(row.propertyId))),
+      entries
+        .filter(({ property }) => !propertyRepository || isVerified(property))
+        .map(async ({ row, property }) => {
+          const inspection = inspectionRepository
+            ? await inspectionRepository.latest(property.id)
+            : null;
+          return toPublicSavedProperty(row, property, await trustService.report(property, inspection));
+        }),
     );
     return collection(data);
   }
@@ -202,6 +232,17 @@ export function createDefaultSavedPropertyService() {
             return models?.Property.findByPk(id) ?? null;
           },
         },
+        inspectionRepository: {
+          async latest(propertyId) {
+            return (
+              models?.Inspection.findOne({
+                where: { propertyId },
+                order: [['completedAt', 'DESC']],
+              }) ?? null
+            );
+          },
+        },
+        trustService: createTrustService({ TrustAssessment: models?.TrustAssessment }),
       });
     }
     return cached;

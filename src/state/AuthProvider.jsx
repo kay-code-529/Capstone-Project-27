@@ -33,6 +33,13 @@ export const initialSession = {
   remember: false,
 };
 
+// Public listings may outlive a session; everything else cached belongs to one user.
+function clearPrivateData(queryClient) {
+  queryClient.removeQueries({
+    predicate: ({ queryKey }) => !['auth', 'properties'].includes(queryKey[0]),
+  });
+}
+
 // Keep only the public-safe user fields the API already returns. Passwords,
 // hashes and session tokens never enter React state or browser storage.
 export function toSessionUser(user) {
@@ -91,6 +98,7 @@ function AuthStateProvider({ children }) {
     onSuccess: async (payload) => {
       setLogoutError('');
       await queryClient.cancelQueries({ queryKey: SESSION_QUERY_KEY });
+      clearPrivateData(queryClient);
       queryClient.setQueryData(SESSION_QUERY_KEY, toSessionUser(payload?.user));
     },
   });
@@ -140,6 +148,7 @@ function AuthStateProvider({ children }) {
       await queryClient.cancelQueries({ queryKey: SESSION_QUERY_KEY });
       await logoutMutation.mutateAsync();
       queryClient.setQueryData(SESSION_QUERY_KEY, null);
+      clearPrivateData(queryClient);
     } catch (error) {
       // The HttpOnly session cookie is still valid when the API rejects
       // logout, so keep the current user and surface the failure.

@@ -25,15 +25,17 @@ export default function PropertyCard({ property, onSave, isSaved = false }) {
         {property.inspectedAt && (
           <span className="property-card__inspected"><ShieldCheck size={15} aria-hidden="true" /> Inspected by RentSafe</span>
         )}
-        <button
-          type="button"
-          className="property-card__save"
-          aria-label={`${isSaved ? 'Unsave' : 'Save'} ${property.title}`}
-          aria-pressed={isSaved}
-          onClick={() => onSave?.(property.id)}
-        >
-          <Heart size={18} fill={isSaved ? 'currentColor' : 'none'} aria-hidden="true" />
-        </button>
+        {onSave && (
+          <button
+            type="button"
+            className="property-card__save"
+            aria-label={`${isSaved ? 'Unsave' : 'Save'} ${property.title}`}
+            aria-pressed={isSaved}
+            onClick={() => onSave(property.id)}
+          >
+            <Heart size={18} fill={isSaved ? 'currentColor' : 'none'} aria-hidden="true" />
+          </button>
+        )}
       </div>
       <div className="property-card__body">
         <div className="cluster">

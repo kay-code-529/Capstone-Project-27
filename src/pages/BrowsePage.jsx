@@ -10,8 +10,8 @@ import Skeleton from '../components/ui/Skeleton.jsx';
 import FilterPanel from '../components/properties/FilterPanel.jsx';
 import PropertyCard from '../components/properties/PropertyCard.jsx';
 import { useProperties } from '../features/properties/useProperties.js';
-import { useAppData } from '../state/AppDataProvider.jsx';
-import A from '../state/actions.js';
+import { useSaveToggle } from '../features/renter/useSavedHomes.js';
+import ActionError from '../components/ui/ActionError.jsx';
 
 const PAGE_SIZE = 12;
 
@@ -60,7 +60,7 @@ function pageFromParams(params) {
 }
 
 export default function BrowsePage() {
-  const { state, dispatch } = useAppData();
+  const { savedIds, toggle, error: saveError } = useSaveToggle();
   const [searchParams, setSearchParams] = useSearchParams();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [resultsRef] = useAutoAnimate();
@@ -120,15 +120,12 @@ export default function BrowsePage() {
     setSearchParams(next);
   };
 
-  const toggleSave = (id) => {
-    dispatch({ type: state.savedPropertyIds.includes(id) ? A['PROPERTY/UNSAVE'] : A['PROPERTY/SAVE'], id });
-  };
-
   const rangeStart = totalItems === 0 ? 0 : (displayPage - 1) * PAGE_SIZE + 1;
   const rangeEnd = Math.min(displayPage * PAGE_SIZE, totalItems);
 
   return (
     <div className="container browse-page section stack">
+      <ActionError error={saveError} />
       <header className="browse-page__heading">
         <h1>Rental Listings in Greater Accra</h1>
         <p>Compare inspected homes, landlord checks, and clearly marked audit risks.</p>
@@ -193,8 +190,8 @@ export default function BrowsePage() {
                 <PropertyCard
                   key={property.id}
                   property={property}
-                  isSaved={state.savedPropertyIds.includes(property.id)}
-                  onSave={toggleSave}
+                  isSaved={savedIds.has(property.id)}
+                  onSave={toggle}
                 />
               ))}
             </div>

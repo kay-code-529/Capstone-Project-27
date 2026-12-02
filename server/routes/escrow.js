@@ -31,6 +31,7 @@ export function createEscrowRoutes({ escrowService }) {
     validate,
     controller.create,
   );
+  router.get('/', requireRole('renter'), controller.list);
   router.get('/:id', requireRole('renter', 'admin'), idRule, validate, controller.detail);
   router.patch(
     '/:id/walkthrough',

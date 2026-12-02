@@ -25,7 +25,12 @@ export function createMediaController(service) {
     upload: [
       receiveUpload,
       asyncHandler(async (req, res) => {
-        const media = await service.storeUpload(req.file, req.body?.kind, req.user.id);
+        const media = await service.storeUpload(
+          req.file,
+          req.body?.kind,
+          req.user.id,
+          req.body?.propertyId,
+        );
         res.status(201).json({ media });
       }),
     ],

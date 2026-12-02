@@ -1,65 +1,100 @@
 import { useState } from 'react';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
+import ActionError from '../../components/ui/ActionError.jsx';
 import Button from '../../components/ui/Button.jsx';
 import Field from '../../components/ui/Field.jsx';
-import { useAppData } from '../../state/AppDataProvider.jsx';
-import A from '../../state/actions.js';
+import QueryState from '../../components/ui/QueryState.jsx';
+import { VIEWING_TIMES, viewingLabel } from '../../features/viewingRequests/labels.js';
+import {
+  useCancelRequest,
+  useRescheduleRequest,
+  useViewingRequests,
+} from '../../features/viewingRequests/useViewingRequests.js';
 import { validateViewingRequest } from '../../utils/validation.js';
 
-export default function RequestsPage() {
-  const { state, dispatch } = useAppData();
-  const [editingId, setEditingId] = useState(null);
-  const [form, setForm] = useState({ date: '', time: '10:00 AM – 11:00 AM', message: '', phone: '' });
-  const [error, setError] = useState('');
+const CLOSED = ['cancelled', 'declined'];
 
-  const openReschedule = (request) => {
-    setEditingId(request.id);
-    setForm({ date: request.date, time: request.time, message: request.message, phone: request.phone });
-    setError('');
-  };
+function RequestCard({ request }) {
+  const [form, setForm] = useState(null);
+  const [dateError, setDateError] = useState('');
+  const reschedule = useRescheduleRequest();
+  const cancel = useCancelRequest();
+  const closed = CLOSED.includes(request.status);
 
-  const submitReschedule = (event) => {
+  const submit = (event) => {
     event.preventDefault();
-    const result = validateViewingRequest(form);
-    if (!result.valid) {
-      setError(result.errors.date || result.errors.phone || result.errors.message || 'Check your details.');
-      return;
-    }
-    dispatch({ type: A['REQUEST/RESCHEDULE'], actorRole: 'renter', id: editingId, date: form.date, time: form.time });
-    setEditingId(null);
-    setError('');
+    const { errors } = validateViewingRequest({ date: form.date, phone: request.phone });
+    setDateError(errors.date || '');
+    if (errors.date) return;
+    reschedule.mutate(
+      { id: request.id, preferredDate: form.date, preferredTime: form.time },
+      { onSuccess: () => setForm(null) },
+    );
   };
+
+  return (
+    <li className="card stack">
+      <strong>{request.property?.title ?? 'Listing unavailable'}</strong>
+      <p>{viewingLabel(request.status)}</p>
+      <p>{request.preferredDate} · {request.preferredTime} (Ghana time)</p>
+      <ActionError error={reschedule.error || cancel.error} />
+      {!closed && (
+        <div className="cluster">
+          <Button
+            variant="secondary"
+            onClick={() => setForm({ date: request.preferredDate, time: request.preferredTime })}
+          >
+            Reschedule viewing
+          </Button>
+          <Button variant="ghost" loading={cancel.isPending} onClick={() => cancel.mutate({ id: request.id })}>
+            Cancel viewing
+          </Button>
+        </div>
+      )}
+      {!closed && form && (
+        <form className="stack" onSubmit={submit} noValidate>
+          <Field label="Preferred date" htmlFor={`reschedule-date-${request.id}`} error={dateError}>
+            <input
+              id={`reschedule-date-${request.id}`}
+              type="date"
+              value={form.date}
+              onChange={(event) => setForm({ ...form, date: event.target.value })}
+            />
+          </Field>
+          <Field label="Preferred time" htmlFor={`reschedule-time-${request.id}`}>
+            <select
+              id={`reschedule-time-${request.id}`}
+              value={form.time}
+              onChange={(event) => setForm({ ...form, time: event.target.value })}
+            >
+              {!VIEWING_TIMES.some(({ value }) => value === form.time) && (
+                <option value={form.time}>{form.time}</option>
+              )}
+              {VIEWING_TIMES.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </Field>
+          <Button type="submit" loading={reschedule.isPending}>Save changes</Button>
+        </form>
+      )}
+    </li>
+  );
+}
+
+export default function RequestsPage() {
+  const requests = useViewingRequests();
 
   return (
     <DashboardLayout role="renter" title="My viewing requests">
       <p>Keep track of appointments and landlord responses.</p>
-
-      <ul className="stack" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-        {state.viewingRequests.map((request) => {
-          const property = state.properties.find((item) => item.id === request.propertyId);
-          const active = editingId === request.id;
-          return (
-            <li key={request.id} className="card stack">
-              <strong>{property?.title || request.propertyId}</strong>
-              <p>{request.status === 'awaiting' ? 'Awaiting response • Not yet confirmed' : request.status === 'accepted' ? 'Confirmed • Meeting details available' : `Status: ${request.status}`}</p>
-              <p>{request.date} · {request.time}</p>
-              <div className="cluster">
-                <Button variant="secondary" onClick={() => openReschedule(request)}>Reschedule viewing</Button>
-                <Button variant="ghost" onClick={() => dispatch({ type: A['REQUEST/RESPOND'], actorRole: 'renter', id: request.id, decision: 'cancelled' })}>Cancel viewing</Button>
-              </div>
-              {active && (
-                <form className="stack" onSubmit={submitReschedule}>
-                  {error && <p className="field__error" role="alert">{error}</p>}
-                  <Field label="Preferred date" htmlFor={`reschedule-date-${request.id}`}><input id={`reschedule-date-${request.id}`} type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></Field>
-                  <Field label="Preferred time" htmlFor={`reschedule-time-${request.id}`}><input id={`reschedule-time-${request.id}`} value={form.time} onChange={(e) => setForm({ ...form, time: e.target.value })} /></Field>
-                  <Button type="submit">Save changes</Button>
-                </form>
-              )}
-            </li>
-          );
-        })}
-        {state.viewingRequests.length === 0 && <li className="card">No viewing requests yet.</li>}
-      </ul>
+      <QueryState query={requests} label="viewing requests">
+        {({ data }) => (
+          <ul className="stack plain-list">
+            {data.map((request) => <RequestCard key={request.id} request={request} />)}
+            {data.length === 0 && <li className="card">No viewing requests yet.</li>}
+          </ul>
+        )}
+      </QueryState>
+      <p className="form-note">Do not pay a fee merely to view the property.</p>
     </DashboardLayout>
   );
 }

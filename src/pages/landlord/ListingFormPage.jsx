@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import DashboardLayout from '../../components/layout/DashboardLayout.jsx';
+import ActionError from '../../components/ui/ActionError.jsx';
 import Button from '../../components/ui/Button.jsx';
 import Field from '../../components/ui/Field.jsx';
-import { useAppData } from '../../state/AppDataProvider.jsx';
-import A from '../../state/actions.js';
+import QueryState from '../../components/ui/QueryState.jsx';
+import { useMyListing, useSubmitListing } from '../../features/landlord/useListings.js';
 import { validateListingDraft } from '../../utils/validation.js';
 
 const EMPTY = {
@@ -16,99 +17,139 @@ const EMPTY = {
   address: '',
   monthlyRent: '',
   advanceMonths: 6,
-  description: '',
-  photos: [],
   idType: 'National ID',
   idNumber: '',
   declaration: false,
 };
 
-export default function ListingFormPage() {
-  const { state, dispatch } = useAppData();
-  const navigate = useNavigate();
-  const [params] = useSearchParams();
-  const editId = params.get('edit');
-  const existing = useMemo(() => state.properties.find((item) => item.id === editId), [state.properties, editId]);
-  const [draft, setDraft] = useState(() => existing ? {
-    title: existing.title, type: existing.type, bedrooms: existing.bedrooms, bathrooms: existing.bathrooms,
-    area: existing.area, address: existing.addressLabel, monthlyRent: existing.monthlyRent, advanceMonths: existing.advanceMonths,
-    description: existing.description || '', photos: existing.images || [], idType: 'National ID', idNumber: existing.landlord?.idNumber || 'GHA-DEMO', declaration: true,
-  } : EMPTY);
-  const [errors, setErrors] = useState({});
-  const [submitted, setSubmitted] = useState(false);
+// The status an editable listing moves to when it is sent for review.
+const NEXT_STATUS = { draft: 'submitted', changes_requested: 'resubmitted' };
 
-  const set = (key, value) => setDraft((current) => ({ ...current, [key]: value }));
-  const advanceFlag = Number(draft.advanceMonths) > 6;
-
-  const onPhotos = (files) => {
-    const photos = Array.from(files || []).slice(0, 4).map((file) => ({ src: URL.createObjectURL(file), alt: file.name }));
-    set('photos', photos);
+function draftFrom(listing) {
+  if (!listing) return EMPTY;
+  return {
+    ...EMPTY,
+    title: listing.title,
+    type: listing.type,
+    bedrooms: listing.bedrooms,
+    bathrooms: listing.bathrooms,
+    area: listing.area ?? '',
+    address: listing.addressLabel ?? '',
+    monthlyRent: listing.monthlyRent,
+    advanceMonths: listing.advanceMonths,
   };
+}
+
+function ListingForm({ listing }) {
+  const navigate = useNavigate();
+  const submitListing = useSubmitListing();
+  const [draft, setDraft] = useState(() => draftFrom(listing));
+  const [photos, setPhotos] = useState([]);
+  const [errors, setErrors] = useState({});
+  const set = (key, value) => setDraft((current) => ({ ...current, [key]: value }));
+  const stored = (listing?.media ?? []).filter((item) => item.kind === 'photo');
+  const photoCount = stored.length + photos.length;
 
   const submit = (event) => {
     event.preventDefault();
-    const result = validateListingDraft({ ...draft, photos: draft.photos });
+    const result = validateListingDraft({ ...draft, photos: [...stored, ...photos] });
     setErrors(result.errors);
-    setSubmitted(true);
     if (!result.valid) return;
 
-    if (existing) {
-      dispatch({ type: A['LISTING/UPDATE'], actorRole: 'landlord', id: existing.id, patch: { ...draft, monthlyRent: Number(draft.monthlyRent), advanceMonths: Number(draft.advanceMonths), bedrooms: Number(draft.bedrooms), bathrooms: Number(draft.bathrooms), images: draft.photos, addressLabel: draft.address } });
-      navigate(`/landlord/listings/${existing.id}`);
-      return;
-    }
-
-    dispatch({ type: A['LISTING/SUBMIT'], actorRole: 'landlord', draft: { ...draft, monthlyRent: Number(draft.monthlyRent), advanceMonths: Number(draft.advanceMonths), bedrooms: Number(draft.bedrooms), bathrooms: Number(draft.bathrooms), photos: draft.photos } });
-    navigate('/landlord');
+    // The ID number is for the in-person check only: it is never sent or stored.
+    const values = {
+      title: draft.title.trim(),
+      type: draft.type,
+      area: draft.area.trim(),
+      ...(draft.address.trim() ? { addressLabel: draft.address.trim() } : {}),
+      monthlyRent: Number(draft.monthlyRent),
+      bedrooms: Number(draft.bedrooms),
+      bathrooms: Number(draft.bathrooms),
+      advanceMonths: Number(draft.advanceMonths),
+    };
+    submitListing.mutate(
+      { id: listing?.id, values, photos, status: NEXT_STATUS[listing?.status ?? 'draft'] },
+      { onSuccess: (id) => navigate(`/landlord/listings/${id}`) },
+    );
   };
 
   return (
+    <form className="stack" onSubmit={submit} noValidate>
+      <section className="card stack">
+        <h2>1. Property Details</h2>
+        <Field label="Listing Title" htmlFor="title" error={errors.title}><input id="title" maxLength={140} value={draft.title} onChange={(e) => set('title', e.target.value)} /></Field>
+        <Field label="Property Type" htmlFor="type" error={errors.type}>
+          <select id="type" value={draft.type} onChange={(e) => set('type', e.target.value)}>
+            <option>Apartment / Flat</option><option>Self-Contained House</option><option>Studio / Chamber & Hall</option>
+          </select>
+        </Field>
+        <div className="grid-2">
+          <Field label="Bedrooms" htmlFor="bedrooms" error={errors.bedrooms}><input id="bedrooms" type="number" min="1" max="10" value={draft.bedrooms} onChange={(e) => set('bedrooms', e.target.value)} /></Field>
+          <Field label="Bathrooms" htmlFor="bathrooms" error={errors.bathrooms}><input id="bathrooms" type="number" min="1" max="10" value={draft.bathrooms} onChange={(e) => set('bathrooms', e.target.value)} /></Field>
+        </div>
+        <Field label="Area / Locality" htmlFor="area" error={errors.area}><input id="area" maxLength={100} value={draft.area} onChange={(e) => set('area', e.target.value)} /></Field>
+        <Field label="Street / Landmark Address" htmlFor="address"><input id="address" maxLength={160} value={draft.address} onChange={(e) => set('address', e.target.value)} /></Field>
+      </section>
+
+      <section className="card stack">
+        <h2>2. Rental Pricing &amp; Advance</h2>
+        <Field label="Monthly Rent (GH₵)" htmlFor="rent" error={errors.monthlyRent}><input id="rent" type="number" min="1" value={draft.monthlyRent} onChange={(e) => set('monthlyRent', e.target.value)} /></Field>
+        <Field label="Advance Months Requested" htmlFor="advance" error={errors.advanceMonths}><input id="advance" type="number" min="1" max="60" value={draft.advanceMonths} onChange={(e) => set('advanceMonths', e.target.value)} /></Field>
+        {Number(draft.advanceMonths) > 6 && <p className="field__error" role="status"><strong>Advance policy flag</strong>: Demo policy: up to 6 months advance. Any request above 6 months is flagged for review before verification.</p>}
+      </section>
+
+      <section className="card stack">
+        <h2>3. Photos &amp; Video</h2>
+        <p>{photoCount} of 4 added</p>
+        <Field label="Property photos" htmlFor="photos" hint="At least 4 photos required: exterior, living room, bedroom, and bathroom. PNG, JPG up to 10MB each" error={errors.photos}>
+          <input id="photos" type="file" accept=".png,.jpg,.jpeg,.webp" multiple onChange={(e) => setPhotos(Array.from(e.target.files ?? []))} />
+        </Field>
+        {photos.length > 0 && <ul>{photos.map((file) => <li key={file.name}>{file.name}</li>)}</ul>}
+      </section>
+
+      <section className="card stack">
+        <h2>4. Landlord Identification</h2>
+        <Field label="Government-Issued ID Type" htmlFor="idType" error={errors.idType}>
+          <select id="idType" value={draft.idType} onChange={(e) => set('idType', e.target.value)}><option>National ID</option><option>Passport</option></select>
+        </Field>
+        <Field label="ID Number" htmlFor="idNumber" hint="Checked in person by the inspector. This demo does not send or store it." error={errors.idNumber}><input id="idNumber" autoComplete="off" value={draft.idNumber} onChange={(e) => set('idNumber', e.target.value)} /></Field>
+        <label className="checkbox"><input type="checkbox" checked={draft.declaration} onChange={(e) => set('declaration', e.target.checked)} /> I certify that I am the legal owner or authorized representative of this property, and I consent to an on-site physical inspection by a RentSafe inspector.</label>
+        {errors.declaration && <p className="field__error" role="alert">{errors.declaration}</p>}
+      </section>
+
+      {Object.keys(errors).length > 0 && <p className="field__error" role="alert">Complete required details before submitting.</p>}
+      <ActionError error={submitListing.error} />
+      {submitListing.isError && submitListing.draftSaved && (
+        <p>Your listing draft is safe. Submit again to send what is missing.</p>
+      )}
+      <Button type="submit" loading={submitListing.isPending}>
+        {listing?.status === 'changes_requested' ? 'Save corrections and send' : 'Submit for inspection'}
+      </Button>
+    </form>
+  );
+}
+
+function EditListing({ id }) {
+  const query = useMyListing(id);
+  return (
+    <QueryState query={query} label="this listing">
+      {(listing) => (NEXT_STATUS[listing.status] ? <ListingForm listing={listing} /> : (
+        <div className="card stack">
+          <p>This listing cannot be edited while it is in this state.</p>
+          <div><Link className="btn btn--secondary" to={`/landlord/listings/${id}`}>Track my listing</Link></div>
+        </div>
+      ))}
+    </QueryState>
+  );
+}
+
+export default function ListingFormPage() {
+  const [params] = useSearchParams();
+  const editId = params.get('edit');
+
+  return (
     <DashboardLayout role="landlord" title="List a property">
-      <form className="stack" onSubmit={submit} noValidate>
-        <section className="card stack">
-          <h2>1. Property Details</h2>
-          <Field label="Listing Title" htmlFor="title" error={errors.title}><input id="title" value={draft.title} onChange={(e) => set('title', e.target.value)} /></Field>
-          <Field label="Property Type" htmlFor="type" error={errors.type}>
-            <select id="type" value={draft.type} onChange={(e) => set('type', e.target.value)}>
-              <option>Apartment / Flat</option><option>Self-Contained House</option><option>Studio / Chamber & Hall</option>
-            </select>
-          </Field>
-          <div className="grid-2">
-            <Field label="Bedrooms" htmlFor="bedrooms" error={errors.bedrooms}><input id="bedrooms" type="number" min="1" value={draft.bedrooms} onChange={(e) => set('bedrooms', e.target.value)} /></Field>
-            <Field label="Bathrooms" htmlFor="bathrooms" error={errors.bathrooms}><input id="bathrooms" type="number" min="1" value={draft.bathrooms} onChange={(e) => set('bathrooms', e.target.value)} /></Field>
-          </div>
-          <Field label="Area / Locality" htmlFor="area" error={errors.area}><input id="area" value={draft.area} onChange={(e) => set('area', e.target.value)} /></Field>
-          <Field label="Street / Landmark Address" htmlFor="address"><input id="address" value={draft.address} onChange={(e) => set('address', e.target.value)} /></Field>
-        </section>
-
-        <section className="card stack">
-          <h2>2. Rental Pricing &amp; Advance</h2>
-          <Field label="Monthly Rent (GH₵)" htmlFor="rent" error={errors.monthlyRent}><input id="rent" type="number" min="1" value={draft.monthlyRent} onChange={(e) => set('monthlyRent', e.target.value)} /></Field>
-          <Field label="Advance Months Requested" htmlFor="advance" error={errors.advanceMonths}><input id="advance" type="number" min="1" value={draft.advanceMonths} onChange={(e) => set('advanceMonths', e.target.value)} /></Field>
-          {advanceFlag && <p className="field__error" role="status"><strong>Advance policy flag</strong>: Demo policy: up to 6 months advance. Any request above 6 months is flagged for review before verification.</p>}
-        </section>
-
-        <section className="card stack">
-          <h2>3. Photos &amp; Video</h2>
-          <p>{draft.photos.length} of 4 added</p>
-          <Field label="Property photos" htmlFor="photos" hint="At least 4 photos required: exterior, living room, bedroom, and bathroom. PNG, JPG up to 10MB each" error={errors.photos}>
-            <input id="photos" type="file" accept="image/*" multiple onChange={(e) => onPhotos(e.target.files)} />
-          </Field>
-        </section>
-
-        <section className="card stack">
-          <h2>4. Landlord Identification</h2>
-          <Field label="Government-Issued ID Type" htmlFor="idType" error={errors.idType}>
-            <select id="idType" value={draft.idType} onChange={(e) => set('idType', e.target.value)}><option>National ID</option><option>Passport</option></select>
-          </Field>
-          <Field label="ID Number" htmlFor="idNumber" error={errors.idNumber}><input id="idNumber" value={draft.idNumber} onChange={(e) => set('idNumber', e.target.value)} /></Field>
-          <label className="checkbox"><input type="checkbox" checked={draft.declaration} onChange={(e) => set('declaration', e.target.checked)} /> I confirm I have authority to list this property.</label>
-          {errors.declaration && <p className="field__error" role="alert">{errors.declaration}</p>}
-        </section>
-
-        {submitted && Object.keys(errors).length > 0 && <p className="field__error" role="alert">Complete required details before submitting.</p>}
-        <Button type="submit">{existing ? 'Save corrections and send' : 'Submit for inspection'}</Button>
-      </form>
+      {editId ? <EditListing key={editId} id={editId} /> : <ListingForm key="new" />}
     </DashboardLayout>
   );
 }

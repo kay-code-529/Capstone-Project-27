@@ -11,6 +11,10 @@ export function createEscrowController(service) {
       res.status(201).json({ simulation });
     }),
 
+    list: asyncHandler(async (req, res) => {
+      res.status(200).json(await service.listSimulations(req.user.id));
+    }),
+
     detail: asyncHandler(async (req, res) => {
       res.status(200).json({ simulation: await service.getSimulation(req.user, req.params.id) });
     }),

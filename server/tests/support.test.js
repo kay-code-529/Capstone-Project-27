@@ -235,6 +235,11 @@ function makeEscrowRepository() {
       const row = rows.find((candidate) => String(candidate.id) === String(id));
       return row ? { ...row } : null;
     },
+    async listByRenter(renterId) {
+      return rows
+        .filter((row) => String(row.renterId) === String(renterId))
+        .map((row) => ({ ...row }));
+    },
     async update(id, values) {
       const row = rows.find((candidate) => String(candidate.id) === String(id));
       if (!row) return null;
@@ -261,7 +266,7 @@ function setup() {
   const savedPropertyRepository = makeSavedPropertyRepository();
   const escrowRepository = makeEscrowRepository();
 
-  const mediaService = createMediaService({ mediaRepository, storage });
+  const mediaService = createMediaService({ mediaRepository, storage, propertyRepository });
   const notificationService = createNotificationService({ notificationRepository });
   const savedPropertyService = createSavedPropertyService({
     savedPropertyRepository,
@@ -771,5 +776,67 @@ describe('escrow idempotency with PostgreSQL transaction semantics', () => {
     expect(reused.status).toBe(422);
     expect(reused.body.error.code).toBe('IDEMPOTENCY_KEY_REUSED');
     expect(rows).toHaveLength(1);
+  });
+});
+
+describe('dashboard support API', () => {
+  async function signIn(app, email) {
+    const agent = request.agent(app);
+    const token = await csrfToken(agent);
+    await login(agent, token, email);
+    return { agent, token };
+  }
+
+  it('saves only public listings and returns what a listing card needs', async () => {
+    const { app, repositories } = setup();
+    const { agent, token } = await signIn(app, EMAILS.renter);
+
+    const hidden = await agent.post('/api/renter/saved/prop-2').set('X-XSRF-TOKEN', token).send({});
+    expect(hidden.status).toBe(404);
+    repositories.savedProperty.rows.push({ userId: IDS.renter, propertyId: 'prop-2' });
+    await agent.post('/api/renter/saved/prop-1').set('X-XSRF-TOKEN', token).send({});
+
+    const { body } = await agent.get('/api/renter/saved');
+    expect(body.data.map((row) => row.id)).toEqual(['prop-1']);
+    expect(body.data[0]).toMatchObject({
+      advanceMonths: 6,
+      landlord: { idChecked: false },
+      trust: { band: 'High' },
+    });
+  });
+
+  it('attaches an upload only to a listing the landlord owns', async () => {
+    const { app, repositories } = setup();
+    const landlord = await signIn(app, EMAILS.landlord);
+    const renter = await signIn(app, EMAILS.renter);
+    const upload = ({ agent, token }) =>
+      agent
+        .post('/api/uploads')
+        .set('X-XSRF-TOKEN', token)
+        .field('kind', 'photo')
+        .field('propertyId', 'prop-2')
+        .attach('file', pdfBuffer(), { filename: 'a.pdf', contentType: 'application/pdf' });
+
+    expect((await upload(renter)).status).toBe(404);
+    expect(repositories.media.rows).toEqual([]);
+    expect((await upload(landlord)).status).toBe(201);
+    expect(repositories.media.rows[0].propertyId).toBe('prop-2');
+  });
+
+  it('lists only the signed-in renter simulations', async () => {
+    const { app } = setup();
+    const renter = await signIn(app, EMAILS.renter);
+    const other = await signIn(app, EMAILS.otherRenter);
+    await renter.agent
+      .post('/api/escrow-simulations')
+      .set('X-XSRF-TOKEN', renter.token)
+      .set('Idempotency-Key', 'list-key')
+      .send({ propertyId: 'prop-1' });
+
+    const own = await renter.agent.get('/api/escrow-simulations');
+    expect(own.status).toBe(200);
+    expect(own.body.data).toHaveLength(1);
+    expect(own.body.data[0].moneyCollected).toBe(false);
+    expect((await other.agent.get('/api/escrow-simulations')).body.data).toEqual([]);
   });
 });
