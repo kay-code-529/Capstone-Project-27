@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { body, param, query } from 'express-validator';
 import { createPropertyController } from '../controllers/propertyController.js';
+import { writeRateLimit } from '../middleware/rateLimit.js';
 import { requireRole } from '../middleware/rbac.js';
 import { validate } from '../middleware/validate.js';
 
@@ -143,7 +144,7 @@ export function createPropertyRoutes({ propertyService }) {
   router.get('/:id/trust-report', idRule, validate, controller.trustReport);
   router.get('/:id/timeline', idRule, validate, controller.timeline);
   router.get('/:id', idRule, validate, controller.detail);
-  router.post('/', requireRole('landlord'), ...createRules(), validate, controller.create);
+  router.post('/', writeRateLimit, requireRole('landlord'), ...createRules(), validate, controller.create);
   router.patch(
     '/:id',
     requireRole('landlord', 'admin'),

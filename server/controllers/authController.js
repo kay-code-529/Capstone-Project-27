@@ -1,4 +1,4 @@
-import { baseSessionCookieOptions, SESSION_COOKIE_NAME } from '../config/session.js';
+import { baseSessionCookieOptions, endUserSessions, SESSION_COOKIE_NAME } from '../config/session.js';
 import { ApiError, asyncHandler } from '../middleware/errors.js';
 
 function regenerateSession(req) {
@@ -50,7 +50,8 @@ export function createAuthController(service) {
     }),
 
     resetPassword: asyncHandler(async (req, res) => {
-      await service.resetPassword(req.params.token, req.body?.password);
+      const result = await service.resetPassword(req.params.token, req.body?.password);
+      await endUserSessions(req.sessionStore, result?.userId);
       res.status(200).json({ message: 'Password updated. Please sign in again.' });
     }),
   };

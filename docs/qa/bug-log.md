@@ -27,4 +27,5 @@
 | BL-023 | 2026-12-02 | Frontend / Performance | Medium | Fixed | Pages stayed blank while Google Fonts was unreachable. | Page renders with fallback fonts. | Font stylesheet is added after start-up. |
 | BL-024 | 2026-12-02 | Auth / Email | High | Open | No email provider: password reset creates a token but nothing is sent. | Reset link delivered. | Needs a provider chosen by the PM. |
 | BL-025 | 2026-12-02 | Landlord form | Medium | Open | The ID number is required but not sent or stored. | Remove the field, or store it under an agreed privacy rule. | The form says so. PM decision. |
-| BL-026 | 2026-12-02 | Auth | Low | Open | Changing a password does not end other sessions. | Other sessions end. | Post-Task 12. |
+| BL-026 | 2026-12-02 | Auth | Low | Fixed | Changing a password does not end other sessions. | Other sessions end. | Fixed 2026-12-03: a reset deletes the user's stored sessions (`endUserSessions`). The Postgres query is unit-tested only; not yet run against a database. |
+| BL-027 | 2026-12-03 | API / Abuse | Medium | Fixed | No limit on uploads, viewing requests or new listings. | Rate limited per address. | Uploads 120, viewing requests and listings 60 per 15 minutes. |

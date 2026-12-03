@@ -152,7 +152,7 @@ export function createAuthService({
       if (!updatedCount) {
         throw resetExpired();
       }
-      return { updated: true };
+      return { updated: true, userId };
     },
   };
 }

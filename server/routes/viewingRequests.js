@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { body, param } from 'express-validator';
 import { createWorkflowController } from '../controllers/workflowController.js';
 import { requireAuth } from '../middleware/auth.js';
-import { contactRateLimit } from '../middleware/rateLimit.js';
+import { contactRateLimit, writeRateLimit } from '../middleware/rateLimit.js';
 import { requireRole } from '../middleware/rbac.js';
 import { validate } from '../middleware/validate.js';
 
@@ -66,7 +66,7 @@ export function createViewingRequestRoutes({ workflowService }) {
   const controller = createWorkflowController(workflowService);
 
   router.get('/', requireAuth, controller.listViewingRequests);
-  router.post('/', requireRole('renter'), ...createRules(), validate, controller.createViewingRequest);
+  router.post('/', writeRateLimit, requireRole('renter'), ...createRules(), validate, controller.createViewingRequest);
   router.post(
     '/questions',
     contactRateLimit,

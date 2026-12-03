@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { param } from 'express-validator';
 import { createMediaController } from '../controllers/mediaController.js';
+import { uploadRateLimit } from '../middleware/rateLimit.js';
 import { requireRole } from '../middleware/rbac.js';
 import { validate } from '../middleware/validate.js';
 
@@ -11,6 +12,7 @@ export function createUploadRoutes({ mediaService }) {
 
   router.post(
     '/',
+    uploadRateLimit,
     requireRole('renter', 'landlord', 'inspector', 'admin'),
     controller.upload,
   );

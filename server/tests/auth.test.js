@@ -328,6 +328,33 @@ describe('auth API', () => {
     expect(await bcrypt.compare('ThirdStrongPass3', fake.users[0].passwordHash)).toBe(false);
   });
 
+  it('signs the user out of other sessions when the password is reset', async () => {
+    const { app, csrfToken } = setup();
+    const signedIn = request.agent(app);
+    const signedInToken = await csrfToken(signedIn);
+    await register(signedIn, signedInToken);
+    const login = await signedIn
+      .post('/api/auth/login')
+      .set('X-XSRF-TOKEN', signedInToken)
+      .send({ email: 'ama@example.com', password: PASSWORD });
+    expect(login.status).toBe(200);
+    expect((await signedIn.get('/api/auth/me')).status).toBe(200);
+
+    const other = request.agent(app);
+    const otherToken = await csrfToken(other);
+    await other
+      .post('/api/auth/password-reset/request')
+      .set('X-XSRF-TOKEN', otherToken)
+      .send({ email: 'ama@example.com' });
+    const confirm = await other
+      .post(`/api/auth/password-reset/${RESET_TOKEN}`)
+      .set('X-XSRF-TOKEN', otherToken)
+      .send({ password: 'NewStrongPass2', confirmPassword: 'NewStrongPass2' });
+    expect(confirm.status).toBe(200);
+
+    expect((await signedIn.get('/api/auth/me')).status).toBe(401);
+  });
+
   it('rejects an expired reset token with 410 RESET_EXPIRED', async () => {
     const { app, fake, csrfToken, setNow } = setup();
     const agent = request.agent(app);

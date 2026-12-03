@@ -31,6 +31,34 @@ function createDefaultStore() {
   return new session.MemoryStore();
 }
 
+function call(method, ...args) {
+  return new Promise((resolve, reject) => {
+    method(...args, (error, result) => (error ? reject(error) : resolve(result)));
+  });
+}
+
+// Signs a user out everywhere, e.g. after their password changes.
+export async function endUserSessions(store, userId) {
+  if (!store || userId === undefined || userId === null) return;
+  const id = String(userId);
+  if (typeof store.quotedTable === 'function' && typeof store.query === 'function') {
+    await call(
+      store.query.bind(store),
+      `DELETE FROM ${store.quotedTable()} WHERE sess->>'userId' = $1`,
+      [id],
+    );
+    return;
+  }
+  if (typeof store.all !== 'function') return;
+  const sessions = (await call(store.all.bind(store))) ?? {};
+  const entries = Array.isArray(sessions)
+    ? sessions.map((sess) => [sess.id, sess])
+    : Object.entries(sessions);
+  for (const [sid, sess] of entries) {
+    if (sid && String(sess?.userId) === id) await call(store.destroy.bind(store), sid);
+  }
+}
+
 export function createSessionMiddleware({ store, secret, useMemoryStore = false } = {}) {
   const selectedStore =
     store ?? (useMemoryStore ? new session.MemoryStore() : createDefaultStore());

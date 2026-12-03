@@ -186,6 +186,7 @@ The earlier results in this report are historical evidence for the frontend-only
 
 - Red step: `src/App.test.jsx` failed to load before `AppMotionProvider` existed; 4 of 5 new `server/tests/hardening.test.js` tests failed before the fixes.
 - `npm.cmd test -- --run` → 24 files, 141 passed. `npm.cmd run test:api` → 12 files, 109 passed, 1 SKIPPED (no `TEST_DATABASE_URL`).
+- 2026-12-03 follow-up (BL-026, BL-027): `npm.cmd run test:api` → 12 files, 112 passed, 1 SKIPPED (no `TEST_DATABASE_URL`).
 - `npm.cmd run coverage` → statements 37.63%, branches 76.83%, functions 74.29%, lines 37.63%. This run counts server and tooling files that the frontend suite does not execute; it is not comparable with the earlier 65.77%.
 - `npm.cmd run build` → exit 0, 3452 modules. Main chunk 640.69 kB → 451.43 kB (gzip 149.43 kB); the >500 kB warning is gone. CountChart (Recharts) 420.64 kB, GSAP 71.28 kB, ScrollTrigger 44.09 kB and Lenis 21.73 kB load only when needed.
 - All runs used the local toolchain in BL-010 (Vite 7 / Vitest 3), not the versions in `package.json`.

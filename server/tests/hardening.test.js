@@ -45,6 +45,35 @@ describe('production hardening', () => {
     expect(response.body.error).toEqual({ code: 'INTERNAL_ERROR', message: 'Unexpected server error', details: null });
   });
 
+  it('rate-limits uploads, viewing requests and new listings', async () => {
+    const { createUploadRoutes } = await import('../routes/uploads.js');
+    const { createViewingRequestRoutes } = await import('../routes/viewingRequests.js');
+    const { createPropertyRoutes } = await import('../routes/properties.js');
+    const app = express();
+    app.use('/uploads', createUploadRoutes({ mediaService: {} }));
+    app.use('/viewing-requests', createViewingRequestRoutes({ workflowService: {} }));
+    app.use('/properties', createPropertyRoutes({ propertyService: {} }));
+    app.use(errorHandler);
+    for (const path of ['/uploads', '/viewing-requests', '/properties']) {
+      const response = await request(app).post(path);
+      expect(response.headers['ratelimit-policy'], path).toBeTruthy();
+    }
+  });
+
+  it('deletes every stored session of a user from the Postgres store', async () => {
+    const { endUserSessions } = await import('../config/session.js');
+    const queries = [];
+    const store = {
+      quotedTable: () => '"sessions"',
+      query: (sql, params, done) => {
+        queries.push([sql, params]);
+        done(null);
+      },
+    };
+    await endUserSessions(store, 42);
+    expect(queries).toEqual([[`DELETE FROM "sessions" WHERE sess->>'userId' = $1`, ['42']]]);
+  });
+
   it('limits how often one address can contact landlords', async () => {
     const { contactRateLimit } = await import('../middleware/rateLimit.js');
     const app = express();
