@@ -31,18 +31,21 @@ describe('walkthrough video', () => {
     expect(video).toHaveAttribute('controls');
     expect(video).not.toHaveAttribute('autoplay');
     expect(video).toHaveAttribute('poster', '/assets/walkthrough/walkthrough-poster.jpg');
-    expect(container.querySelector('source')).toHaveAttribute('src', '/assets/walkthrough/walkthrough.webm');
+    const sources = [...container.querySelectorAll('source')];
+    expect(sources.map((source) => source.getAttribute('type'))).toEqual(['video/mp4', 'video/webm']);
+    expect(sources[0]).toHaveAttribute('src', '/assets/walkthrough/walkthrough.mp4');
     const track = container.querySelector('track');
     expect(track).toHaveAttribute('kind', 'captions');
     expect(track).toHaveAttribute('srclang', 'en');
     expect(screen.getByText(/screen recording of RentSafe Ghana using sample listings/i)).toBeInTheDocument();
   });
 
-  test('the transcript lists every scene and can jump to it', () => {
+  test('the scene list sits beside the video and jumps to a scene', () => {
     const play = vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockResolvedValue();
     const { container } = render(<WalkthroughPlayer />);
     const list = screen.getByRole('list', { name: /walkthrough scenes/i });
     expect(within(list).getAllByRole('listitem')).toHaveLength(9);
+    expect(within(screen.getByRole('list', { name: /walkthrough transcript/i })).getAllByRole('listitem')).toHaveLength(9);
     fireEvent.click(screen.getByRole('button', { name: /play from request a viewing/i }));
     expect(container.querySelector('video').currentTime).toBeCloseTo(SCENES[6].start);
     expect(play).toHaveBeenCalled();
@@ -56,14 +59,14 @@ describe('walkthrough video', () => {
     const video = container.querySelector('video');
     video.currentTime = SCENES[3].start + 0.5;
     fireEvent.timeUpdate(video);
-    expect(screen.getByText(/scene 4 of 9/i).parentElement).toHaveTextContent('Examine a property');
+    expect(screen.getByRole('button', { name: /play from examine a property/i }).closest('li')).toHaveAttribute('aria-current', 'step');
   });
 
   test('falls back to the transcript and a download link if the video cannot play', () => {
     const { container } = render(<WalkthroughPlayer />);
     fireEvent.error(container.querySelector('video'));
     expect(screen.getByText(/could not be played/i)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /download the video/i })).toHaveAttribute('href', '/assets/walkthrough/walkthrough.webm');
+    expect(screen.getByRole('link', { name: /download it as mp4/i })).toHaveAttribute('href', '/assets/walkthrough/walkthrough.mp4');
     expect(container.querySelector('details')).toHaveAttribute('open');
   });
 });

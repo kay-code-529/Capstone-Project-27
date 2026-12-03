@@ -233,3 +233,10 @@ Toolchain: Vite 8.4.0, Vitest 5.1.2 and Rolldown 1.3.4 as declared in `package.j
 - Walkthrough video: recorded from the built app in headless Chrome (screencast frames), then encoded in the browser to VP9 WebM, 1280×720, 1:54, 8.6 MB, silent, with 17 English caption cues. Played back on the home page in headless Chrome: duration 114.1 s, playback advances, jumping to "Request a viewing" seeks to 58.9 s, the matching caption is active, autoplay is off, no console errors. Frames were checked by eye at nine points.
 - The recording found BL-031 and BL-032, now fixed. The policy block also showed up while recording: approving a listing that asks for 24 months of advance was refused, as intended.
 - Not checked: playback in Safari or Firefox, or with a screen reader. Manual QA is still pending (BL-003).
+
+### Follow-up: walkthrough video not playing for the PM
+
+- Added `walkthrough.mp4` (H.264, 11.5 MB) as the first source. Chrome's MediaRecorder had written an MP4 with a 3.7 s duration, so this one was encoded frame by frame with WebCodecs and packaged with `mp4-muxer` (index at the start). Checked in headless Chrome: duration 114.1 s, seeking works.
+- The video now sits beside the section text and scene list from 960 px up; on narrow screens the heading comes first, then the video, then the scenes.
+- Headless Chrome on the dev server at 1366×820 and 390×844: the browser picked the MP4, and a mouse click on the video started playback at both sizes.
+- Still not checked in Safari or Firefox (BL-003).

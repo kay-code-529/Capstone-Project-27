@@ -108,15 +108,12 @@ export default function HomePage() {
       <VerificationStory />
 
       <section className="section walkthrough-teaser">
-        <div className="container stack">
-          <div className="section-heading">
-            <div>
-              <h2>See How RentSafe Works</h2>
-              <p className="section-kicker">A two-minute screen recording of the app, from searching for a home to an inspected, verified listing.</p>
-            </div>
-            <Link to="/how-verification-works">Learn more <ArrowRight size={16} aria-hidden="true" /></Link>
-          </div>
-          <WalkthroughPlayer />
+        <div className="container">
+          <WalkthroughPlayer>
+            <h2>See How RentSafe Works</h2>
+            <p className="section-kicker">A two-minute screen recording of the app, from searching for a home to an inspected, verified listing.</p>
+            <Link className="walkthrough-player__more" to="/how-verification-works">Learn more <ArrowRight size={16} aria-hidden="true" /></Link>
+          </WalkthroughPlayer>
         </div>
       </section>
 

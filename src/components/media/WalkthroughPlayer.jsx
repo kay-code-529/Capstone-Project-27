@@ -19,10 +19,11 @@ export function sceneAt(time) {
 
 /**
  * The product walkthrough: a screen recording of the app with sample data.
- * It never plays by itself, has no sound, shows English captions by default,
- * and lists every scene as text so it can be followed without the video.
+ * The video sits beside the section text and a list of its scenes; on narrow
+ * screens they stack. It never plays by itself, has no sound, shows English
+ * captions by default, and every scene is also written out as text.
  */
-export default function WalkthroughPlayer() {
+export default function WalkthroughPlayer({ children }) {
   const video = useRef(null);
   const [current, setCurrent] = useState(0);
   const [failed, setFailed] = useState(false);
@@ -32,72 +33,86 @@ export default function WalkthroughPlayer() {
     if (!element) return;
     element.currentTime = seconds;
     element.play?.()?.catch?.(() => {});
-    element.focus();
   };
 
-  const scene = SCENES[current];
-
   return (
-    <section className="walkthrough-player card" aria-labelledby="walkthrough-title">
-      <h3 id="walkthrough-title" className="visually-hidden">RentSafe Ghana walkthrough video</h3>
-      {failed ? (
-        <div className="walkthrough-player__fallback" role="status">
-          <p><strong>The video could not be played in this browser.</strong></p>
-          <p>Every scene is described below, or you can <a href={WALKTHROUGH_VIDEO.webm} download>download the video</a> (WebM).</p>
-        </div>
-      ) : (
-        <video
-          ref={video}
-          className="walkthrough-player__video"
-          controls
-          preload="metadata"
-          playsInline
-          poster={WALKTHROUGH_VIDEO.poster}
-          aria-describedby="walkthrough-about"
-          onTimeUpdate={(event) => setCurrent(sceneAt(event.currentTarget.currentTime))}
-          onError={() => setFailed(true)}
-        >
-          <source src={WALKTHROUGH_VIDEO.webm} type="video/webm" onError={() => setFailed(true)} />
-          <track kind="captions" src={WALKTHROUGH_VIDEO.captions} srcLang="en" label="English" default />
-        </video>
-      )}
-
-      <p id="walkthrough-about" className="form-note">
-        A {clock(WALKTHROUGH_DURATION_SECONDS)} screen recording of RentSafe Ghana using sample listings and test accounts.
-        It has no sound; captions are on by default.
-      </p>
-
-      {!failed && (
-        <div className="walkthrough-player__now cluster">
-          <p aria-live="off"><strong>Scene {current + 1} of {SCENES.length}:</strong> {scene.title}</p>
-          <Button variant="ghost" onClick={() => playFrom(0)}>
-            <RotateCcw size={16} aria-hidden="true" /> Replay
-          </Button>
-        </div>
-      )}
-
-      <details className="walkthrough-player__transcript" open={failed || undefined}>
-        <summary>Scenes and transcript</summary>
-        <ol aria-label="Walkthrough scenes">
+    <section className="walkthrough-player" aria-labelledby="walkthrough-title">
+      {children && <div className="walkthrough-player__intro">{children}</div>}
+      <div className="walkthrough-player__side">
+        <h3 id="walkthrough-title" className="walkthrough-player__scenes-title">Scenes</h3>
+        <ol className="walkthrough-player__scenes" aria-label="Walkthrough scenes">
           {SCENES.map((item, i) => (
-            <li key={item.title} className={i === current ? 'is-current' : undefined}>
-              <div>
-                <strong>{item.title}.</strong> {item.caption}
-              </div>
-              {!failed && (
+            <li key={item.title} className={i === current ? 'is-current' : undefined} aria-current={i === current ? 'step' : undefined}>
+              {failed ? (
+                <span className="walkthrough-player__scene">
+                  <span className="walkthrough-player__time">{clock(item.start)}</span>
+                  <strong>{item.title}</strong>
+                </span>
+              ) : (
                 <button
                   type="button"
-                  className="link-button"
+                  className="walkthrough-player__scene"
                   onClick={() => playFrom(item.start)}
                   aria-label={`Play from ${item.title}, ${clock(item.start)}`}
                 >
-                  <Play size={14} aria-hidden="true" /> {clock(item.start)}
+                  <span className="walkthrough-player__time"><Play size={12} aria-hidden="true" /> {clock(item.start)}</span>
+                  <strong>{item.title}</strong>
                 </button>
               )}
             </li>
           ))}
         </ol>
-      </details>
+      </div>
+
+      <div className="walkthrough-player__main">
+        {failed ? (
+          <div className="walkthrough-player__fallback" role="status">
+            <p><strong>The video could not be played in this browser.</strong></p>
+            <p>
+              You can <a href={WALKTHROUGH_VIDEO.mp4} download>download it as MP4</a> or{' '}
+              <a href={WALKTHROUGH_VIDEO.webm} download>WebM</a>, or read every scene in the transcript below.
+            </p>
+          </div>
+        ) : (
+          <video
+            ref={video}
+            className="walkthrough-player__video"
+            controls
+            preload="metadata"
+            playsInline
+            poster={WALKTHROUGH_VIDEO.poster}
+            aria-describedby="walkthrough-about"
+            onTimeUpdate={(event) => setCurrent(sceneAt(event.currentTarget.currentTime))}
+            onError={() => setFailed(true)}
+          >
+            {/* MP4 (H.264) plays in every current browser; WebM is the fallback. */}
+            <source src={WALKTHROUGH_VIDEO.mp4} type="video/mp4" />
+            <source src={WALKTHROUGH_VIDEO.webm} type="video/webm" onError={() => setFailed(true)} />
+            <track kind="captions" src={WALKTHROUGH_VIDEO.captions} srcLang="en" label="English" default />
+          </video>
+        )}
+
+        <div className="walkthrough-player__now">
+          <p id="walkthrough-about" className="form-note">
+            A {clock(WALKTHROUGH_DURATION_SECONDS)} screen recording of RentSafe Ghana using sample listings and test accounts.
+            No sound; captions are on by default.
+          </p>
+          {!failed && (
+            <Button variant="ghost" size="sm" onClick={() => playFrom(0)}>
+              <RotateCcw size={16} aria-hidden="true" /> Replay
+            </Button>
+          )}
+        </div>
+
+        <details className="walkthrough-player__transcript" open={failed || undefined}>
+          <summary>Read the transcript</summary>
+          <ol aria-label="Walkthrough transcript">
+            {SCENES.map((item) => (
+              <li key={item.title}><strong>{item.title}.</strong> {item.caption}</li>
+            ))}
+          </ol>
+        </details>
+      </div>
     </section>
   );
 }

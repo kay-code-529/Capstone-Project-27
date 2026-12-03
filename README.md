@@ -33,7 +33,7 @@ To switch back to the server and PostgreSQL, build with `VITE_DATA_SOURCE=api` (
 ## Photos and the walkthrough video
 
 - Sample listings use real photographs from Wikimedia Commons (CC0, CC BY or CC BY-SA), not AI images or renders. Each photo is credited under the gallery and on `/photo-credits`; they illustrate the sample listings and are not photos of those properties. See `public/assets/README.md`.
-- The home page walkthrough (`public/assets/walkthrough/`) is a 1:54 screen recording of this app running on sample data: searching, a listing, the trust report, a viewing request, an inspection and the admin's final decision. It is silent, has English captions (`walkthrough.en.vtt`), never plays by itself, and lists every scene as text. The scene text lives in `src/data/walkthrough.js`. To re-record after a UI change, record the built app again and update each scene's `start` time and the captions.
+- The home page walkthrough (`public/assets/walkthrough/`) is a 1:54 screen recording (MP4, with a WebM fallback) of this app running on sample data: searching, a listing, the trust report, a viewing request, an inspection and the admin's final decision. It is silent, has English captions (`walkthrough.en.vtt`), never plays by itself, and lists every scene as text. The scene text lives in `src/data/walkthrough.js`. To re-record after a UI change, record the built app again and update each scene's `start` time and the captions.
 
 ## Current scripts
 

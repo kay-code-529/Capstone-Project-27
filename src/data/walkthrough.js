@@ -53,6 +53,7 @@ export const WALKTHROUGH_SCENES = [
 export const WALKTHROUGH_DURATION_SECONDS = 114;
 
 export const WALKTHROUGH_VIDEO = {
+  mp4: '/assets/walkthrough/walkthrough.mp4',
   webm: '/assets/walkthrough/walkthrough.webm',
   poster: '/assets/walkthrough/walkthrough-poster.jpg',
   captions: '/assets/walkthrough/walkthrough.en.vtt',
