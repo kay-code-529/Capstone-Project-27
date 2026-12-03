@@ -44,7 +44,8 @@ describe('walkthrough video', () => {
     const track = container.querySelector('track');
     expect(track).toHaveAttribute('kind', 'captions');
     expect(track).toHaveAttribute('srclang', 'en');
-    expect(screen.getByText(/screen recording of RentSafe Ghana using sample listings/i)).toBeInTheDocument();
+    expect(video).toHaveAttribute('aria-label', expect.stringMatching(/screen recording using sample listings/i));
+    expect(screen.queryByText(/captions are on by default/i)).not.toBeInTheDocument();
   });
 
   test('has no scene list or transcript beside the video', () => {

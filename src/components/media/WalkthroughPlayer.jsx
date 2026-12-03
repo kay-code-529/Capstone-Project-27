@@ -48,7 +48,7 @@ export default function WalkthroughPlayer({ children }) {
             preload="metadata"
             playsInline
             poster={WALKTHROUGH_VIDEO.poster}
-            aria-describedby="walkthrough-about"
+            aria-label={`RentSafe Ghana walkthrough: a ${clock(WALKTHROUGH_DURATION_SECONDS)} screen recording using sample listings, with captions and no sound`}
             onError={() => setFailed(true)}
           >
             {/* MP4 (H.264) plays in every current browser; WebM is the fallback. */}
@@ -59,10 +59,6 @@ export default function WalkthroughPlayer({ children }) {
         )}
 
         <div className="walkthrough-player__now">
-          <p id="walkthrough-about" className="form-note">
-            A {clock(WALKTHROUGH_DURATION_SECONDS)} screen recording of RentSafe Ghana using sample listings and test accounts.
-            No sound; captions are on by default.
-          </p>
           {!failed && (
             <Button variant="ghost" size="sm" onClick={replay}>
               <RotateCcw size={16} aria-hidden="true" /> Replay
