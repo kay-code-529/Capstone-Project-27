@@ -1,18 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { caseCategory } from '../../shared/cases.js';
+import { allChecksPassed, checklistState, INSPECTION_CHECKS, utilitiesConfirmed } from '../../shared/inspection.js';
 import { transitionListing } from '../../shared/listingStates.js';
 import { ADVANCE_LIMIT_MONTHS } from '../../shared/policy.js';
 import { ApiError } from '../middleware/errors.js';
 import { createTrustService } from './trustService.js';
 
-// The five checklist labels are the canonical order from the approved design.
-export const INSPECTION_CHECKS = [
-  { key: 'premisesMatchPhotos', label: 'Premises match the photos' },
-  { key: 'utilitiesConfirmed', label: 'Utilities confirmed' },
-  { key: 'landlordIdChecked', label: 'Landlord ID checked' },
-  { key: 'advanceWithinPolicy', label: 'Advance within the 6-month advance policy' },
-  { key: 'noDuplicateListing', label: 'No duplicate listing found' },
-];
+// The five on-site checks live in shared/inspection.js.
+export { INSPECTION_CHECKS };
+const MAX_EVIDENCE_FILES = 10;
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -192,11 +189,8 @@ function toPublicViewing(value) {
 function toPublicInspection(value) {
   const row = plain(value);
   if (!row) return null;
-  const source = isObject(row.items) ? row.items : {};
-  const items = {};
-  for (const { key, label } of INSPECTION_CHECKS) {
-    items[label] = source[label] === true || source[key] === true;
-  }
+  const state = checklistState(row.items);
+  const items = Object.fromEntries(INSPECTION_CHECKS.map(({ key, label }) => [label, state[key]]));
   const projected = {};
   for (const field of [
     'id',
@@ -211,6 +205,13 @@ function toPublicInspection(value) {
     if (row[field] !== undefined) projected[field] = row[field];
   }
   projected.items = items;
+  projected.landlordIdSeen = row.landlordIdSeen === true;
+  // Evidence files are served by /api/uploads/:id, which only staff and the uploader may open.
+  projected.evidence = (Array.isArray(row.evidence) ? row.evidence : []).map((item) => ({
+    mediaId: item.mediaId,
+    label: item.label ?? null,
+    url: item.mediaId ? `/api/uploads/${encodeURIComponent(item.mediaId)}` : null,
+  }));
   return projected;
 }
 
@@ -249,11 +250,13 @@ function toPublicReport(value) {
     'contactEmail',
     'evidence',
     'status',
+    'adminNote',
     'createdAt',
     'updatedAt',
   ]) {
     if (row[field] !== undefined) projected[field] = row[field];
   }
+  projected.category = caseCategory(row.issueType);
   return projected;
 }
 
@@ -297,26 +300,44 @@ function toPropertyLabel(value) {
   };
 }
 
-/** Checklist items the stored record contradicts, so nobody can tick past policy. */
-function contradictedChecks(property) {
-  const contradicted = {};
+const STALE_SUBMISSION_DAYS = 14;
+
+/** Listings that break or strain platform policy, for the admin to look at. */
+function policyAlertsFor(rows, at) {
+  const alerts = [];
+  for (const row of rows) {
+    if (row.status === 'rejected') continue;
+    const label = toPropertyLabel(row);
+    if (Number(row.advanceMonths) > ADVANCE_LIMIT_MONTHS) {
+      alerts.push({ kind: 'advance', property: label, message: `Requests ${row.advanceMonths} months of advance, above the ${ADVANCE_LIMIT_MONTHS}-month policy.` });
+    }
+    if (row.status === 'verified' && Number(row.reportCount) > 0) {
+      alerts.push({ kind: 'reports', property: label, message: `Verified, but has ${row.reportCount} open renter report(s).` });
+    }
+    const waitingSince = row.submittedAt ? new Date(row.submittedAt) : null;
+    if (['submitted', 'resubmitted'].includes(row.status) && waitingSince
+      && (at.getTime() - waitingSince.getTime()) / 86400000 > STALE_SUBMISSION_DAYS) {
+      alerts.push({ kind: 'waiting', property: label, message: `Waiting more than ${STALE_SUBMISSION_DAYS} days for an inspector.` });
+    }
+  }
+  return alerts;
+}
+
+/** Platform policy the stored record breaks. These block approval; no checkbox can override them. */
+function policyBlocks(property) {
+  const blocks = [];
   if (Number(property.advanceMonths) > ADVANCE_LIMIT_MONTHS) {
-    contradicted.advanceWithinPolicy =
-      `The listing requests ${property.advanceMonths} months, above the ${ADVANCE_LIMIT_MONTHS}-month advance policy.`;
+    blocks.push(`The listing requests ${property.advanceMonths} months, above the ${ADVANCE_LIMIT_MONTHS}-month advance policy.`);
   }
   if (property.duplicateFlag) {
-    contradicted.noDuplicateListing = 'This listing has an unresolved duplicate flag.';
+    blocks.push('This listing has an unresolved duplicate flag.');
   }
-  return contradicted;
+  return blocks;
 }
 
 function inspectionForTrust(value) {
-  const inspection = toPublicInspection(value);
-  const items = inspection?.items ?? {};
-  return {
-    ...inspection,
-    items: { utilitiesConfirmed: items['Utilities confirmed'] === true },
-  };
+  const row = plain(value) ?? {};
+  return { ...toPublicInspection(row), items: { utilitiesConfirmed: utilitiesConfirmed(row.items) } };
 }
 
 function requiredReason(reason, field = 'reason') {
@@ -364,6 +385,7 @@ export function createWorkflowService({
   auditRepository,
   notificationRepository,
   userRepository,
+  mediaRepository = null,
   trustService: injectedTrustService,
   trustRepository,
   transaction = async (work) => work(),
@@ -712,7 +734,7 @@ export function createWorkflowService({
           propertyId,
           inspectorId: actorId,
           status: 'scheduled',
-          items: Object.fromEntries(INSPECTION_CHECKS.map(({ label }) => [label, false])),
+          items: Object.fromEntries(INSPECTION_CHECKS.map(({ key }) => [key, false])),
           notes: null,
           completedAt: null,
         },
@@ -750,6 +772,26 @@ export function createWorkflowService({
     return withProperty(toPublicInspection(inspection));
   }
 
+  // Evidence must be files this inspector uploaded; nobody can attach another user's file.
+  async function checkEvidence(actorId, input, details) {
+    if (input === undefined || input === null) return [];
+    if (!Array.isArray(input) || input.length > MAX_EVIDENCE_FILES) {
+      details.push({ field: 'evidence', message: `evidence must be a list of at most ${MAX_EVIDENCE_FILES} files.` });
+      return [];
+    }
+    const evidence = [];
+    for (const item of input) {
+      const mediaId = typeof item?.mediaId === 'string' ? item.mediaId : '';
+      const media = mediaId && mediaRepository ? plain(await mediaRepository.findById(mediaId)) : null;
+      if (!media || String(media.uploaderId) !== String(actorId) || !['evidence', 'photo'].includes(media.kind)) {
+        details.push({ field: 'evidence', message: 'Each evidence file must be one you uploaded.' });
+        continue;
+      }
+      evidence.push({ mediaId, label: String(item.label ?? media.originalName ?? 'Evidence').slice(0, 120) });
+    }
+    return evidence;
+  }
+
   async function completeInspection(inspectorId, id, input = {}) {
     const actorId = await loadActor(inspectorId, 'INSPECTOR');
     const inspection = await getInspection(id);
@@ -761,23 +803,23 @@ export function createWorkflowService({
     }
 
     const property = await getProperty(inspection.propertyId);
-    const contradicted = contradictedChecks(property);
     const details = [];
-    const source = isObject(input.items) ? input.items : {};
-    const items = {};
+    const items = checklistState(isObject(input.items) ? input.items : {});
     for (const { key, label } of INSPECTION_CHECKS) {
-      const checked = source[label] === true || source[key] === true;
-      items[label] = checked;
-      if (!checked) {
-        details.push({ field: label, message: `${label} must be checked.` });
-      } else if (contradicted[key]) {
-        details.push({ field: label, message: contradicted[key] });
-      }
+      if (!items[key]) details.push({ field: label, message: `${label} must be checked.` });
     }
+    if (input.landlordIdSeen !== true) {
+      details.push({
+        field: 'landlordIdSeen',
+        message: "Confirm that you saw the landlord's Ghana Card in person and it matches the account name.",
+      });
+    }
+    for (const message of policyBlocks(property)) details.push({ field: 'policy', message });
     const notes = typeof input.notes === 'string' ? input.notes.trim() : '';
     if (!notes) {
       details.push({ field: 'notes', message: 'Inspection notes are required.' });
     }
+    const evidence = await checkEvidence(actorId, input.evidence, details);
     if (details.length) throw validationError(details);
 
     const scheduleValues = await scheduleInspection(property);
@@ -802,7 +844,7 @@ export function createWorkflowService({
       );
       const updated = await inspectionRepository.update(
         id,
-        { status: 'completed', items, notes, completedAt },
+        { status: 'completed', items, notes, completedAt, landlordIdSeen: true, evidence },
         tx,
       );
       await writeAudit(
@@ -810,7 +852,7 @@ export function createWorkflowService({
         'INSPECTION_COMPLETED',
         'Inspection',
         id,
-        `Inspection completed with all five checks: ${notes}`,
+        `Inspection completed with all five on-site checks and the landlord's ID seen in person: ${notes}`,
         tx,
       );
       await recordTrust(property.id, actorId, updated, tx);
@@ -873,8 +915,7 @@ export function createWorkflowService({
     if (inspectionRecord?.status !== 'completed') {
       throw conflict('Verification requires a completed inspection.');
     }
-    const items = toPublicInspection(inspectionRecord).items;
-    if (INSPECTION_CHECKS.some(({ label }) => items[label] !== true)) {
+    if (!allChecksPassed(inspectionRecord.items)) {
       throw conflict('Verification is blocked by an incomplete inspection checklist.');
     }
     assertTransition(
@@ -883,7 +924,7 @@ export function createWorkflowService({
       'admin',
       'Only an inspection-complete listing can be verified.',
     );
-    const [policyBlock] = Object.values(contradictedChecks(property));
+    const [policyBlock] = policyBlocks(property);
     if (policyBlock) throw conflict(`Verification is blocked. ${policyBlock}`);
     const auditReason =
       typeof reason === 'string' && reason.trim()
@@ -1054,6 +1095,10 @@ export function createWorkflowService({
     ]);
     const riskEntries = await highRiskEntries();
     const propertyRows = properties.map(plain);
+    const openCases = { listing: 0, dispute: 0, support: 0 };
+    for (const row of reports.map(plain)) {
+      if (!RESOLVED_REPORT_STATUSES.has(row.status)) openCases[caseCategory(row.issueType)] += 1;
+    }
     const propertyMap = new Map(propertyRows.map((row) => [String(row.id), row]));
     const byStatus = {};
     for (const row of propertyRows) byStatus[row.status] = (byStatus[row.status] ?? 0) + 1;
@@ -1075,7 +1120,9 @@ export function createWorkflowService({
           .map(plain)
           .filter((row) => !RESOLVED_REPORT_STATUSES.has(row.status)).length,
         viewingRequests: viewings.length,
+        openCases,
       },
+      policyAlerts: policyAlertsFor(propertyRows, now()),
       byStatus,
       byRisk,
       pendingVerification: propertyRows
@@ -1135,7 +1182,9 @@ export function createWorkflowService({
         },
         tx,
       );
-      if (input.propertyId) {
+      // Only a problem with the listing itself counts against its trust score;
+      // disputes and support requests are reviewed by an administrator first.
+      if (input.propertyId && caseCategory(issueType) === 'listing') {
         const property = await getPropertyForUpdate(input.propertyId, tx);
         await propertyRepository.update(
           input.propertyId,
@@ -1149,7 +1198,7 @@ export function createWorkflowService({
     });
   }
 
-  async function updateReportStatus(adminId, id, statusInput) {
+  async function updateReportStatus(adminId, id, statusInput, noteInput) {
     const actorId = await loadActor(adminId, 'ADMIN');
     const status = String(statusInput ?? '').toLowerCase();
     if (!REPORT_STATUSES.has(status)) {
@@ -1157,11 +1206,19 @@ export function createWorkflowService({
         { field: 'status', message: 'status is not a supported report status.' },
       ]);
     }
+    const note = typeof noteInput === 'string' ? noteInput.trim() : '';
+    if (note.length > 1000) {
+      throw validationError([{ field: 'note', message: 'note must be at most 1000 characters.' }]);
+    }
+    // Closing a case tells the reporter why.
+    if (RESOLVED_REPORT_STATUSES.has(status) && !note) {
+      throw validationError([{ field: 'note', message: 'Explain the outcome when you resolve or dismiss a case.' }]);
+    }
     const report = await getReport(id);
-    if (report.status === status) return toPublicReport(report);
+    if (report.status === status && (!note || note === report.adminNote)) return toPublicReport(report);
 
     return transaction(async (tx) => {
-      const updated = await reportRepository.update(id, { status }, tx);
+      const updated = await reportRepository.update(id, { status, ...(note ? { adminNote: note } : {}) }, tx);
       if (report.propertyId) {
         const property = await getPropertyForUpdate(report.propertyId, tx);
         const wasResolved = RESOLVED_REPORT_STATUSES.has(report.status);
@@ -1182,14 +1239,14 @@ export function createWorkflowService({
         'REPORT_STATUS_UPDATED',
         'Report',
         id,
-        `Report status changed from ${report.status} to ${status}.`,
+        `Report status changed from ${report.status} to ${status}.${note ? ` Note: ${note}` : ''}`,
         tx,
       );
       await notify(
         report.reporterId,
         'report_updated',
         'Report updated',
-        `Case ${report.caseRef} is now ${status.replaceAll('_', ' ')}.`,
+        `Case ${report.caseRef} is now ${status.replaceAll('_', ' ')}.${note ? ` ${note}` : ''}`,
         tx,
       );
       return toPublicReport(updated);
@@ -1293,6 +1350,7 @@ export function createWorkflowServiceFromModels(models, { sequelize = null } = {
     }),
     notificationRepository: modelRepository(models.Notification),
     userRepository: modelRepository(models.User),
+    mediaRepository: modelRepository(models.MediaAsset),
     trustService: createTrustService({ trustRepository }),
     transaction,
   });

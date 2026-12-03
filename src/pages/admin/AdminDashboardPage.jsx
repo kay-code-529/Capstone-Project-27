@@ -6,6 +6,7 @@ import DataTable from '../../components/ui/DataTable.jsx';
 import Field from '../../components/ui/Field.jsx';
 import QueryState from '../../components/ui/QueryState.jsx';
 import Skeleton from '../../components/ui/Skeleton.jsx';
+import Tabs from '../../components/ui/Tabs.jsx';
 import {
   useOverview,
   useReject,
@@ -16,6 +17,7 @@ import {
 } from '../../features/admin/useAdmin.js';
 import { useReports } from '../../features/renter/useReports.js';
 import { formatRent } from '../../utils/propertyUtils.js';
+import { CASE_CATEGORIES, caseCategory } from '../../../shared/cases.js';
 
 const CountChart = lazy(() => import('../../components/admin/CountChart.jsx'));
 
@@ -43,7 +45,7 @@ function CountPanel({ title, counts }) {
 }
 
 /** Decisions that must be recorded with a reason. */
-function ReasonActions({ id, label, actions, mutation }) {
+function ReasonActions({ id, label, actions, mutation, onSuccess }) {
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
 
@@ -53,7 +55,7 @@ function ReasonActions({ id, label, actions, mutation }) {
       return;
     }
     setError('');
-    mutation.mutate(action.build(reason.trim()));
+    mutation.mutate(action.build(reason.trim()), onSuccess ? { onSuccess } : undefined);
   };
 
   return (
@@ -73,9 +75,10 @@ function ReasonActions({ id, label, actions, mutation }) {
   );
 }
 
-function PendingItem({ property }) {
+function PendingItem({ property, onDone }) {
   const verify = useVerify();
   const reject = useReject();
+  const name = `${property.reference} • ${property.title}`;
   const blocked = property.advanceMonths > 6 || property.duplicateFlag;
   return (
     <article className="stack">
@@ -86,12 +89,13 @@ function PendingItem({ property }) {
       )}
       <ActionError error={verify.error} />
       <div className="cluster">
-        <Button loading={verify.isPending} disabled={blocked || reject.isPending} onClick={() => verify.mutate(property.id)}>Verify listing</Button>
+        <Button loading={verify.isPending} disabled={blocked || reject.isPending} onClick={() => verify.mutate(property.id, { onSuccess: () => onDone(`${name} is verified and now shows to renters as inspected.`) })}>Verify listing</Button>
       </div>
       <ReasonActions
         id={`reject-${property.id}`}
         label={`Reason for ${property.title}`}
         mutation={reject}
+        onSuccess={() => onDone(`${name} was rejected. The landlord can see the reason.`)}
         actions={[{ label: 'Reject listing', variant: 'danger', build: (reason) => ({ id: property.id, reason }) }]}
       />
     </article>
@@ -154,44 +158,107 @@ function HighRiskItem({ entry: { property, trust } }) {
   );
 }
 
-function Reports() {
+const OUTCOME_STATUSES = new Set(['resolved', 'dismissed']);
+
+/** One case: pick a status; closing it needs an outcome note the reporter sees. */
+function CaseItem({ report, update }) {
+  const [status, setStatus] = useState(report.status);
+  const [note, setNote] = useState(report.adminNote ?? '');
+  const [error, setError] = useState('');
+  const needsNote = OUTCOME_STATUSES.has(status);
+
+  const save = () => {
+    if (needsNote && !note.trim()) {
+      setError('Record the outcome before closing a case. The person who opened it will see it.');
+      return;
+    }
+    setError('');
+    update.mutate({ id: report.id, status, note: note.trim() || undefined });
+  };
+
+  return (
+    <article className="stack case-item">
+      <strong>{report.caseRef} • {report.issueType}</strong>
+      <p>{report.description}</p>
+      <p className="form-note">Status: {sentence(report.status)}{report.adminNote ? ` · Outcome: ${report.adminNote}` : ''}</p>
+      <div className="grid-2">
+        <Field label={`Status for ${report.caseRef}`} htmlFor={`report-status-${report.id}`}>
+          <select id={`report-status-${report.id}`} value={status} onChange={(e) => setStatus(e.target.value)}>
+            {REPORT_STATUSES.map((value) => <option key={value} value={value}>{sentence(value)}</option>)}
+          </select>
+        </Field>
+        <Field label={`Outcome note for ${report.caseRef}`} htmlFor={`report-note-${report.id}`} error={error} hint={needsNote ? 'Required to resolve or dismiss.' : 'Optional.'}>
+          <input id={`report-note-${report.id}`} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} />
+        </Field>
+      </div>
+      <div className="cluster">
+        <Button variant="secondary" loading={update.isPending} onClick={save}>Save case</Button>
+      </div>
+    </article>
+  );
+}
+
+function CaseList({ category, reports, update }) {
+  const rows = reports.filter((report) => (report.category ?? caseCategory(report.issueType)) === category);
+  return rows.length > 0
+    ? <div className="stack">{rows.map((report) => <CaseItem key={`${report.id}-${report.status}`} report={report} update={update} />)}</div>
+    : <p>No {CASE_CATEGORIES[category].label.toLowerCase()}.</p>;
+}
+
+function Cases({ openCases }) {
   const reports = useReports();
   const update = useReportStatus();
   return (
-    <section className="card stack" aria-labelledby="renter-reports">
-      <h2 id="renter-reports">Reports</h2>
+    <section className="card stack" aria-labelledby="cases">
+      <h2 id="cases">Cases</h2>
+      <p className="form-note">Listing problems from renters, disputes about a tenancy or handover, and support requests.</p>
       <ActionError error={update.error} />
-      <QueryState query={reports} label="reports">
-        {({ data }) => (data.length > 0 ? data.map((report) => (
-          <article key={report.id} className="stack">
-            <strong>{report.caseRef} • {report.issueType}</strong>
-            <p>{report.description}</p>
-            <Field label={`Status for ${report.caseRef}`} htmlFor={`report-status-${report.id}`}>
-              <select
-                id={`report-status-${report.id}`}
-                value={report.status}
-                disabled={update.isPending}
-                onChange={(e) => update.mutate({ id: report.id, status: e.target.value })}
-              >
-                {REPORT_STATUSES.map((status) => <option key={status} value={status}>{sentence(status)}</option>)}
-              </select>
-            </Field>
-          </article>
-        )) : <p>No reports have been submitted.</p>)}
+      <QueryState query={reports} label="cases">
+        {({ data }) => (
+          <Tabs
+            label="Case categories"
+            items={Object.entries(CASE_CATEGORIES).map(([key, { label }]) => ({
+              value: key,
+              label: `${label}${openCases?.[key] ? ` (${openCases[key]} open)` : ''}`,
+              content: <CaseList category={key} reports={data} update={update} />,
+            }))}
+          />
+        )}
       </QueryState>
     </section>
   );
 }
 
+function PolicyAlerts({ alerts }) {
+  return (
+    <section className="card stack" aria-labelledby="policy-alerts">
+      <h2 id="policy-alerts">Policy alerts</h2>
+      <p className="form-note">Listings that break or strain RentSafe policy. The advance limit is platform policy, not law.</p>
+      {alerts.length === 0 ? <p>No policy alerts.</p> : (
+        <ul className="stack plain-list">
+          {alerts.map((alert) => (
+            <li key={`${alert.kind}-${alert.property?.id}`} className="policy-alert">
+              <strong>{alert.property?.reference} • {alert.property?.title}</strong>
+              <p>{alert.message}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function Overview({ overview }) {
-  const { counts, byStatus, byRisk, pendingVerification, openDuplicates, highRisk } = overview;
+  const { counts, byStatus, byRisk, pendingVerification, openDuplicates, highRisk, policyAlerts = [] } = overview;
   const verified = byStatus.verified ?? 0;
+  const [decision, setDecision] = useState('');
   const tiles = [
     [counts.properties, 'total listings'],
     [verified, `verified (${counts.properties ? Math.round((verified / counts.properties) * 100) : 0}%)`],
     [counts.openDuplicates, 'open duplicate flags'],
     [counts.highRisk, 'medium or high-risk listings'],
-    [counts.openReports, 'open reports'],
+    [counts.openReports, 'open cases'],
+    [policyAlerts.length, 'policy alerts'],
     [counts.viewingRequests, 'viewing requests'],
   ];
 
@@ -209,11 +276,14 @@ function Overview({ overview }) {
         <CountPanel title="Listings by risk" counts={byRisk} />
       </div>
 
+      <PolicyAlerts alerts={policyAlerts} />
+
       <section className="card stack" aria-labelledby="pending-verification">
-        <h2 id="pending-verification">Pending admin verification</h2>
+        <h2 id="pending-verification">Moderation queue: pending verification</h2>
+        <p role="status" className={decision ? 'decision-notice' : 'visually-hidden'}>{decision}</p>
         {pendingVerification.length === 0
           ? <p>No listings awaiting final verification.</p>
-          : pendingVerification.map((property) => <PendingItem key={property.id} property={property} />)}
+          : pendingVerification.map((property) => <PendingItem key={property.id} property={property} onDone={setDecision} />)}
       </section>
 
       <section className="card stack" aria-labelledby="flagged-duplicates">
@@ -230,6 +300,8 @@ function Overview({ overview }) {
           ? <p>No listings need a risk review.</p>
           : highRisk.map((entry) => <HighRiskItem key={entry.property.id} entry={entry} />)}
       </section>
+
+      <Cases openCases={counts.openCases} />
     </div>
   );
 }
@@ -242,14 +314,13 @@ export default function AdminDashboardPage() {
       role="admin"
       eyebrow="Admin / Operations"
       title="Inspection & Trust Operations"
-      lead="Final verification, duplicate and risk decisions, and renter reports."
+      lead="Moderation queue, policy alerts, duplicate and risk decisions, disputes and support cases."
       wide
     >
       <div className="stack">
         <QueryState query={overview} label="the overview">
           {(data) => <Overview overview={data} />}
         </QueryState>
-        <Reports />
       </div>
     </DashboardLayout>
   );

@@ -15,7 +15,7 @@ import ViewingRequestModal from '../components/properties/ViewingRequestModal.js
 import AreaMap from '../components/media/AreaMap.jsx';
 import { usePropertyDetail } from '../features/properties/usePropertyDetail.js';
 import { useSaveToggle } from '../features/renter/useSavedHomes.js';
-import { formatRent, getAdvanceTotal } from '../utils/propertyUtils.js';
+import { formatRent, getAdvanceTotal, locationLine } from '../utils/propertyUtils.js';
 
 function normaliseAmenities(value) {
   if (Array.isArray(value)) return value;
@@ -110,7 +110,7 @@ export default function PropertyDetailPage() {
       <header className="detail-header">
         <h1>{property.title}</h1>
         <p className="detail-header__location">
-          <MapPin size={16} aria-hidden="true" /> {[property.addressLabel, property.city, property.region].filter(Boolean).join(', ')}
+          <MapPin size={16} aria-hidden="true" /> {locationLine(property)}
         </p>
       </header>
 

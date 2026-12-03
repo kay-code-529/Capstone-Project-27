@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { isSampleId } from '../../shared/demo.js';
+import { utilitiesConfirmed } from '../../shared/inspection.js';
 import { transitionListing } from '../../shared/listingStates.js';
 import { ApiError } from '../middleware/errors.js';
 import { toListingImages, toListingMedia } from './listingMedia.js';
@@ -180,7 +181,7 @@ function matchesVerification(row, inspection, verification) {
   const items = plain(inspection)?.items ?? record.inspection?.items ?? {};
   if (verification === 'inspected') return Boolean(record.inspectedAt);
   if (verification === 'id_checked') return record.landlordIdChecked === true;
-  if (verification === 'meters_tested') return items.utilitiesConfirmed === true;
+  if (verification === 'meters_tested') return utilitiesConfirmed(items);
   return true;
 }
 

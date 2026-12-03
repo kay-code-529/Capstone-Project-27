@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createBrowserBackend, SESSION_KEY } from './backend.js';
 import { STORAGE_KEY } from './localDb.js';
 import { createHash } from './shims/crypto.js';
+import { INSPECTION_CHECKS } from '../../shared/inspection.js';
 
 function memoryStorage() {
   const data = new Map();
@@ -14,6 +15,15 @@ function memoryStorage() {
 
 const PASSWORD = 'StrongPass1';
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+const WEBM = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0, 0, 0, 0, 0, 0, 0, 0]);
+
+function upload(kind, name, bytes, type, propertyId) {
+  const form = new FormData();
+  form.append('kind', kind);
+  if (propertyId) form.append('propertyId', propertyId);
+  form.append('file', new File([bytes], name, { type }));
+  return form;
+}
 
 function account(overrides = {}) {
   return {
@@ -101,7 +111,7 @@ describe('browser storage backend', () => {
     expect(overview).toBeTruthy();
   });
 
-  it('runs a landlord listing through to the inspector queue', async () => {
+  it('runs a landlord listing through inspection, with evidence, to verification', async () => {
     const storage = memoryStorage();
     const backend = createBrowserBackend({ storage });
     await signUpAndIn(backend, { email: 'kofi@example.com', role: 'LANDLORD' });
@@ -141,6 +151,44 @@ describe('browser storage backend', () => {
     const [status, queue] = await backend.request('GET', '/api/inspections/queue?pageSize=50');
     expect(status).toBe(200);
     expect(JSON.stringify(queue)).toContain(id);
+
+    const [claimed, { inspection }] = await backend.request('POST', '/api/inspections', { body: { propertyId: id } });
+    expect(claimed).toBe(201);
+    const [stored, { media: evidence }] = await backend.request('POST', '/api/uploads', {
+      body: upload('evidence', 'meter.png', PNG, 'image/png'),
+    });
+    expect(stored).toBe(201);
+    const items = Object.fromEntries(INSPECTION_CHECKS.map(({ key }) => [key, true]));
+
+    // The inspector must confirm the landlord's ID was seen in person.
+    const [noId, problem] = await backend.request('POST', `/api/inspections/${inspection.id}/complete`, {
+      body: { items, notes: 'All checks done on site.' },
+    });
+    expect(noId).toBe(422);
+    expect(problem.error.details.map((detail) => detail.field)).toContain('landlordIdSeen');
+
+    const [done, completed] = await backend.request('POST', `/api/inspections/${inspection.id}/complete`, {
+      body: { items, notes: 'All checks done on site.', landlordIdSeen: true, evidence: [{ mediaId: evidence.id, label: 'meter.png' }] },
+    });
+    expect(done).toBe(200);
+    expect(completed.inspection.landlordIdSeen).toBe(true);
+    expect(completed.inspection.evidence).toEqual([expect.objectContaining({ mediaId: evidence.id, label: 'meter.png' })]);
+    await backend.request('POST', '/api/auth/logout');
+
+    await signUpAndIn(backend, { email: 'admin@example.com', role: 'ADMIN' });
+    const [verified, result] = await backend.request('POST', `/api/admin/properties/${id}/verify`, { body: {} });
+    expect(verified).toBe(200);
+    expect(result.property.status).toBe('verified');
+  });
+
+  it('stores a landlord video tour and refuses a video that is not one', async () => {
+    const backend = createBrowserBackend({ storage: memoryStorage() });
+    await signUpAndIn(backend, { email: 'kofi@example.com', role: 'LANDLORD' });
+    const [ok, { media }] = await backend.request('POST', '/api/uploads', { body: upload('video', 'tour.webm', WEBM, 'video/webm') });
+    expect(ok).toBe(201);
+    expect(media).toMatchObject({ kind: 'video', mimeType: 'video/webm' });
+    const [refused] = await backend.request('POST', '/api/uploads', { body: upload('video', 'tour.webm', PNG, 'video/webm') });
+    expect(refused).toBeGreaterThanOrEqual(400);
   });
 
   it('hands back the reset link, since a browser cannot send email', async () => {

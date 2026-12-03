@@ -23,6 +23,7 @@ export default function SiteFooter() {
             <li><Link to="/support">Help centre</Link></li>
             <li><Link to="/how-verification-works">How verification works</Link></li>
             <li><Link to="/terms">Privacy &amp; terms</Link></li>
+            <li><Link to="/photo-credits">Photo credits</Link></li>
           </ul>
         </div>
         <div>

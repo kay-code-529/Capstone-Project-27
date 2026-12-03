@@ -1,5 +1,7 @@
 import { Link } from 'react-router-dom';
 import VerificationStory from '../components/marketing/VerificationStory.jsx';
+import { INSPECTION_CHECKS } from '../../shared/inspection.js';
+import { PHOTO_CREDITS } from '../data/photoCredits.js';
 import { USES_BROWSER_STORAGE } from '../local/mode.js';
 
 const DEDUCTIONS = [
@@ -18,14 +20,12 @@ export function HowVerificationWorksPage() {
       <VerificationStory headingLevel="h1" />
       <div className="prose">
         <h2 id="inspection-standards">Inspection standards</h2>
-        <p>An inspector visits the property and must record all five checks, with written notes, before the listing can go to an administrator:</p>
-        <ul>
-          <li>The premises match the photos.</li>
-          <li>Electricity meter and running water were tested on site.</li>
-          <li>The landlord&apos;s identity was checked in person.</li>
-          <li>The requested advance is within the six-month policy.</li>
-          <li>No duplicate listing was found.</li>
-        </ul>
+        <p>An inspector visits the property and must record all five on-site checks, with written notes, before the listing can go to an administrator:</p>
+        <ol>
+          {INSPECTION_CHECKS.map(({ label, hint }) => <li key={label}><strong>{label}.</strong> {hint}</li>)}
+        </ol>
+        <p>The inspector also confirms seeing the landlord&apos;s Ghana Card in person. RentSafe records that the check happened, not the card number.</p>
+        <p>Two platform rules block approval whatever the checklist says: an advance above six months, and an unresolved duplicate-listing flag. The inspector can attach photos or documents as evidence.</p>
         <p>If a check fails, the listing goes back to the landlord with the reason. Only an administrator can publish a listing.</p>
 
         <h2 id="trust-score">How the trust score is calculated</h2>
@@ -75,6 +75,33 @@ export function SupportPage() {
           </ul>
         </>
       )}
+    </div>
+  );
+}
+
+export function PhotoCreditsPage() {
+  return (
+    <div className="prose">
+      <h1>Photo credits</h1>
+      <p>
+        The sample listings use real photographs from Wikimedia Commons, under the licences below. They show homes and
+        rooms like the ones described; they are not photos of those sample listings. Photos of real listings come from
+        their landlords and are compared with the premises at inspection.
+      </p>
+      <ul className="credit-list">
+        {PHOTO_CREDITS.map((credit) => (
+          <li key={credit.file}>
+            <img src={`/assets/photos/${credit.file}`} alt="" loading="lazy" width="96" height="64" />
+            <span>
+              <strong>{credit.alt}</strong>
+              <br />
+              {credit.author}. <a href={credit.source} target="_blank" rel="noreferrer">{credit.originalTitle}</a>,{' '}
+              {credit.licenseUrl ? <a href={credit.licenseUrl} target="_blank" rel="noreferrer">{credit.license}</a> : credit.license}.
+              Resized to 960 px wide.
+            </span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

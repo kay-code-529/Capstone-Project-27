@@ -90,7 +90,7 @@ Validation: date must be tomorrow or later; phone must be a complete Ghana numbe
 |---|---|---|---|
 | GET | `/api/inspections` | inspector/admin | Inspections visible to role |
 | GET | `/api/inspections/:id` | inspector/admin | Detail |
-| POST | `/api/inspections/:id/complete` | inspector | All five checks true and notes non-empty |
+| POST | `/api/inspections/:id/complete` | inspector | `{ items, notes, landlordIdSeen: true, evidence? }`: all five checks true, ID confirmed, notes non-empty |
 | POST | `/api/inspections/:id/request-changes` | inspector | Requires reason |
 | GET | `/api/admin/overview` | admin | Counts from database only |
 | GET | `/api/admin/duplicates` | admin | Open duplicate flags |
@@ -100,7 +100,7 @@ Validation: date must be tomorrow or later; phone must be a complete Ghana numbe
 | POST | `/api/admin/properties/:id/verify` | admin | Requires completed inspection and no policy block |
 | POST | `/api/admin/properties/:id/reject` | admin | Requires reason |
 
-Inspection completion accepts exactly these five checks: `Premises match the photos`, `Utilities confirmed`, `Landlord ID checked`, `Advance within the 6-month advance policy`, and `No duplicate listing found`. All five must be true and `notes` must be non-empty; otherwise `422 VALIDATION_FAILED` names the failed fields and nothing is stored. Completing an inspection moves the listing to `inspection_complete` through `transitionListing`; an admin verify before that returns `409 INVALID_STATE`. Admin/inspector decisions record an `AuditLog` entry and persist a fresh `TrustAssessment` through the injected boundaries. Viewing, inspection, duplicate, and report mutations return `{ request }`, `{ inspection }`, `{ duplicate }`, and `{ report }` respectively; admin overview returns `{ counts, pendingVerification, openDuplicates, highRisk }`. These workflows are covered by `server/tests/workflows.test.js`.
+Inspection completion takes `items` keyed by the five on-site checks in `shared/inspection.js`: `premisesMatchPhotos`, `waterSupply`, `prepaidMeter`, `doorsWindows` and `wallsFixturesKeysAccess`. All five must be true, `landlordIdSeen` must be `true` (the inspector saw the Ghana Card in person; no ID number is sent or stored) and `notes` must be non-empty. `evidence` is optional: up to 10 `{ mediaId, label }` entries, each a file of kind `evidence` or `photo` uploaded by that inspector. Policy rules are checked separately: advance above the 6-month platform policy or an open duplicate flag fails with field `policy`. Any failure returns `422 VALIDATION_FAILED` naming the fields, and nothing is stored. Inspections are returned with `items` by label, `landlordIdSeen` and `evidence: [{ mediaId, label, url }]`. Completing an inspection moves the listing to `inspection_complete` through `transitionListing`; an admin verify before that returns `409 INVALID_STATE`. Admin/inspector decisions record an `AuditLog` entry and persist a fresh `TrustAssessment` through the injected boundaries. Viewing, inspection, duplicate, and report mutations return `{ request }`, `{ inspection }`, `{ duplicate }`, and `{ report }` respectively; admin overview returns `{ counts, policyAlerts, byStatus, byRisk, pendingVerification, openDuplicates, highRisk }`, where `counts.openCases` is `{ listing, dispute, support }` and each policy alert is `{ kind: 'advance'|'reports'|'waiting', property, message }`. These workflows are covered by `server/tests/workflows.test.js`.
 
 ## Reports, notifications, uploads, escrow simulation
 
@@ -108,8 +108,8 @@ Inspection completion accepts exactly these five checks: `Premises match the pho
 |---|---|---|---|
 | POST | `/api/reports` | session | Reporter-owned; issue type and description required |
 | GET | `/api/reports` | session | Renter sees own; admin sees all |
-| GET | `/api/reports/:id` | owner/admin | Detail |
-| PATCH | `/api/reports/:id/status` | admin | `{ status }` |
+| GET | `/api/reports/:id` | owner/admin | Detail. Reports carry `category` (`listing`, `dispute` or `support`, from `issueType` via `shared/cases.js`) and `adminNote`. Only listing problems change a listing's report count and trust score. |
+| PATCH | `/api/reports/:id/status` | admin | `{ status, note? }`; `note` (up to 1000 characters) is required to resolve or dismiss and is shown to the reporter as `adminNote` |
 | GET | `/api/notifications` | session | Own notifications only |
 | PATCH | `/api/notifications/:id/read` | session | Owner only |
 | POST | `/api/uploads` | session | Multipart `file`, `kind`; PNG/JPG/WebP/PDF/video allowlist, 10 MB |

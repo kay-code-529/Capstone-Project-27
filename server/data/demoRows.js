@@ -23,7 +23,7 @@ export const DEMO_SEED_COUNTS = Object.freeze({
   users: 4,
   passwordResetTokens: 0,
   properties: 15,
-  mediaAssets: 16,
+  mediaAssets: 33,
   inspections: 10,
   trustAssessments: 15,
   duplicateFlags: 2,
@@ -103,6 +103,8 @@ export function buildDemoRows() {
         items: JSON.stringify(property.inspection.items),
         notes: property.inspection.notes,
         completedAt: toDate(property.inspectedAt),
+        landlordIdSeen: property.status !== 'changes_requested' && property.landlord.idChecked === true,
+        evidence: JSON.stringify([]),
       }),
     );
 

@@ -50,6 +50,11 @@ export default function defineReport(sequelize, DataTypes) {
         allowNull: false,
         defaultValue: 'awaiting_review',
       },
+      // What the administrator decided, shown to the person who opened the case.
+      adminNote: {
+        type: DataTypes.TEXT,
+        allowNull: true,
+      },
     },
     {
       tableName: 'reports',

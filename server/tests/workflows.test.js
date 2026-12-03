@@ -5,16 +5,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app.js';
 import { createAuthService } from '../services/authService.js';
 import { createTrustService } from '../services/trustService.js';
+import { INSPECTION_CHECKS } from '../../shared/inspection.js';
 import { createWorkflowService, modelRepository } from '../services/workflowService.js';
 
 const PASSWORD = 'StrongPass1';
-const CHECKS = [
-  'Premises match the photos',
-  'Utilities confirmed',
-  'Landlord ID checked',
-  'Advance within the 6-month advance policy',
-  'No duplicate listing found',
-];
+const CHECKS = INSPECTION_CHECKS.map(({ label }) => label);
 
 const IDS = {
   renter: 'user-renter-a',
@@ -531,7 +526,24 @@ describe('inspection API', () => {
     expect(repositories.audit.rows).toHaveLength(0);
   });
 
-  it('completes a valid inspection with exactly the five policy checks', async () => {
+  it("requires the inspector to confirm seeing the landlord's ID, and refuses evidence they did not upload", async () => {
+    const { app, state } = setup();
+    const agent = request.agent(app);
+    const token = await csrfToken(agent);
+    await login(agent, token, EMAILS.inspector);
+    const before = structuredClone(state.inspections[0]);
+
+    const response = await agent
+      .post('/api/inspections/insp-1/complete')
+      .set('X-XSRF-TOKEN', token)
+      .send({ items: allChecksTrue(), notes: 'Checked on site.', evidence: [{ mediaId: 'someone-elses-file' }] });
+
+    expect(response.status).toBe(422);
+    expect(response.body.error.details.map((detail) => detail.field)).toEqual(['landlordIdSeen', 'evidence']);
+    expect(state.inspections[0]).toEqual(before);
+  });
+
+  it('completes a valid inspection with exactly the five on-site checks', async () => {
     const { app, state } = setup();
     const agent = request.agent(app);
     const token = await csrfToken(agent);
@@ -540,7 +552,7 @@ describe('inspection API', () => {
     const response = await agent
       .post('/api/inspections/insp-1/complete')
       .set('X-XSRF-TOKEN', token)
-      .send({ items: allChecksTrue(), notes: 'All five checks passed on site.' });
+      .send({ items: allChecksTrue(), notes: 'All five checks passed on site.', landlordIdSeen: true });
 
     expect(response.status).toBe(200);
     expect(response.body.inspection.status).toBe('completed');
@@ -619,7 +631,9 @@ describe('admin moderation API', () => {
       highRisk: 2,
       openReports: 1,
       viewingRequests: 2,
+      openCases: { listing: 1, dispute: 0, support: 0 },
     });
+    expect(Array.isArray(first.body.policyAlerts)).toBe(true);
 
     state.duplicates.push({
       id: 'dup-4',
@@ -650,6 +664,26 @@ describe('report API', () => {
 
     expect(response.status).toBe(403);
     expect(state.reports[0]).toEqual(before);
+  });
+
+  it('needs an outcome note to close a case, and shows it with the case category', async () => {
+    const { app, state } = setup();
+    const agent = request.agent(app);
+    const token = await csrfToken(agent);
+    await login(agent, token, EMAILS.admin);
+
+    const bare = await agent.patch('/api/reports/rep-1/status').set('X-XSRF-TOKEN', token).send({ status: 'resolved' });
+    expect(bare.status).toBe(422);
+    expect(bare.body.error.details[0].field).toBe('note');
+    expect(state.reports[0].status).not.toBe('resolved');
+
+    const closed = await agent
+      .patch('/api/reports/rep-1/status')
+      .set('X-XSRF-TOKEN', token)
+      .send({ status: 'resolved', note: 'The landlord replaced the photos.' });
+    expect(closed.status).toBe(200);
+    expect(closed.body.report).toMatchObject({ status: 'resolved', adminNote: 'The landlord replaced the photos.' });
+    expect(['listing', 'dispute', 'support']).toContain(closed.body.report.category);
   });
 });
 
@@ -688,6 +722,7 @@ describe('workflow service boundaries', () => {
     await workflowService.completeInspection(IDS.inspector, 'insp-1', {
       items: allChecksTrue(),
       notes: 'On-site checks passed.',
+      landlordIdSeen: true,
     });
     await workflowService.verifyProperty(IDS.admin, 'prop-1', 'Inspection complete.');
     await workflowService.resolveDuplicate(
@@ -696,7 +731,7 @@ describe('workflow service boundaries', () => {
       'KEEP_BOTH',
       'Distinct units confirmed.',
     );
-    await workflowService.updateReportStatus(IDS.admin, 'rep-1', 'resolved');
+    await workflowService.updateReportStatus(IDS.admin, 'rep-1', 'resolved', 'Landlord corrected the listing.');
 
     expect(transaction).toHaveBeenCalled();
     expect(repositories.audit.rows).toHaveLength(4);
@@ -856,6 +891,7 @@ describe('workflow transaction propagation', () => {
         service.completeInspection(IDS.inspector, 'insp-1', {
           items: allChecksTrue(),
           notes: 'All five checks passed.',
+          landlordIdSeen: true,
         }),
     },
     {
@@ -893,7 +929,7 @@ describe('workflow transaction propagation', () => {
     },
     {
       name: 'report status update',
-      run: (service) => service.updateReportStatus(IDS.admin, 'rep-1', 'resolved'),
+      run: (service) => service.updateReportStatus(IDS.admin, 'rep-1', 'resolved', 'Landlord corrected the listing.'),
     },
   ];
 
@@ -1124,7 +1160,7 @@ describe('report count repair and locked reads', () => {
       return { ...state.properties.find((row) => row.id === id) };
     };
 
-    await workflowService.updateReportStatus(IDS.admin, 'rep-1', 'resolved');
+    await workflowService.updateReportStatus(IDS.admin, 'rep-1', 'resolved', 'Landlord corrected the listing.');
 
     const locked = reads.filter((call) => call.options?.lock);
     expect(locked).toHaveLength(1);
@@ -1279,12 +1315,12 @@ describe('dashboard workflow support', () => {
     const response = await agent
       .post('/api/inspections/insp-1/complete')
       .set('X-XSRF-TOKEN', token)
-      .send({ items: allChecksTrue(), notes: 'All good.' });
+      .send({ items: allChecksTrue(), notes: 'All good.', landlordIdSeen: true });
 
     expect(response.status).toBe(422);
-    expect(response.body.error.details.map((detail) => detail.field)).toEqual([
-      'Advance within the 6-month advance policy',
-      'No duplicate listing found',
+    expect(response.body.error.details).toEqual([
+      { field: 'policy', message: 'The listing requests 24 months, above the 6-month advance policy.' },
+      { field: 'policy', message: 'This listing has an unresolved duplicate flag.' },
     ]);
     expect(repositories.inspection.updates).toEqual([]);
   });

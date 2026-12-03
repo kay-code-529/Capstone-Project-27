@@ -19,7 +19,9 @@ import defineTrustAssessment from '../../server/models/trustAssessment.js';
 import defineUser from '../../server/models/user.js';
 import defineViewingRequest from '../../server/models/viewingRequest.js';
 
-export const STORAGE_KEY = 'rentsafe.data.v1';
+// v3: real photos, the five-item inspection checklist, inspection evidence and case notes.
+// A new key starts browsers on fresh sample data instead of mixing old and new records.
+export const STORAGE_KEY = 'rentsafe.data.v3';
 
 const DEFINITIONS = {
   User: defineUser,

@@ -24,6 +24,9 @@ export function validateViewingRequest(values, today = new Date()) {
   return { valid: Object.keys(errors).length === 0, errors };
 }
 
+const VIDEO_TYPES = /^video\/(mp4|webm|quicktime)$/;
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+
 export function validateListingDraft(draft) {
   const errors = {};
   if (!draft.title || !String(draft.title).trim()) errors.title = 'Use a clear and accurate title.';
@@ -34,8 +37,8 @@ export function validateListingDraft(draft) {
   if (!Number(draft.monthlyRent) || Number(draft.monthlyRent) <= 0) errors.monthlyRent = 'State the recurring monthly rate.';
   if (!Number(draft.advanceMonths) || Number(draft.advanceMonths) < 1) errors.advanceMonths = 'Enter the requested advance in months.';
   if (!Array.isArray(draft.photos) || draft.photos.length < 4) errors.photos = 'At least 4 photos required: exterior, living room, bedroom, and bathroom.';
-  if (!draft.idType) errors.idType = 'Choose a government-issued ID type.';
-  if (!draft.idNumber || !String(draft.idNumber).trim()) errors.idNumber = 'Enter the ID number.';
+  if (draft.video && !VIDEO_TYPES.test(String(draft.video.type ?? ''))) errors.video = 'Use an MP4, WebM or MOV video.';
+  if (draft.video && draft.video.size > MAX_UPLOAD_BYTES) errors.video = 'The video must be 10 MB or smaller.';
   if (!draft.declaration) errors.declaration = 'Confirm the ownership declaration before submitting.';
 
   return { valid: Object.keys(errors).length === 0, errors };

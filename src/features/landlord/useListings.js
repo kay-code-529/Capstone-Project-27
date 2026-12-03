@@ -26,7 +26,7 @@ export function useSubmitListing() {
   const queryClient = useQueryClient();
   const progress = useRef({ id: null, uploaded: new Set() });
   const mutation = useMutation({
-    mutationFn: async ({ id, values, photos, status }) => {
+    mutationFn: async ({ id, values, photos, video = null, status }) => {
       const done = progress.current;
       const target = id ?? done.id;
       if (target) {
@@ -47,6 +47,14 @@ export function useSubmitListing() {
         body.set('file', file);
         await apiSend('/api/uploads', { method: 'POST', body });
         done.uploaded.add(file);
+      }
+      if (video && !done.uploaded.has(video)) {
+        const body = new FormData();
+        body.set('kind', 'video');
+        body.set('propertyId', done.id);
+        body.set('file', video);
+        await apiSend('/api/uploads', { method: 'POST', body });
+        done.uploaded.add(video);
       }
       await apiSend(`/api/properties/${encodeURIComponent(done.id)}`, {
         method: 'PATCH',

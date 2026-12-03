@@ -135,8 +135,34 @@ test('a report status change is sent to the API', async () => {
   }));
   renderAt('/admin', '/admin', <AdminDashboardPage />);
   await userEvent.selectOptions(await screen.findByLabelText(/status for RS-CASE-1/i), 'resolved');
+  await userEvent.click(screen.getByRole('button', { name: /save case/i }));
+  expect(await screen.findByText(/record the outcome before closing a case/i)).toBeInTheDocument();
+  expect(calls.some((call) => call.method === 'PATCH')).toBe(false);
+
+  await userEvent.type(screen.getByLabelText(/outcome note for RS-CASE-1/i), 'Owner confirmed in person.');
+  await userEvent.click(screen.getByRole('button', { name: /save case/i }));
   await waitFor(() =>
-    expect(calls.find((call) => call.method === 'PATCH')?.body).toEqual({ status: 'resolved' }));
+    expect(calls.find((call) => call.method === 'PATCH')?.body).toEqual({ status: 'resolved', note: 'Owner confirmed in person.' }));
+});
+
+test('cases are grouped by category and policy alerts are listed', async () => {
+  stubApi(apiUser('admin'), routes({
+    'GET /api/admin/overview': overview({
+      policyAlerts: [{ kind: 'advance', property: { id: 'p-9', reference: 'RS-909', title: 'Long Advance Flat' }, message: 'Requests 12 months of advance, above the 6-month policy.' }],
+    }),
+    'GET /api/reports': listOf([
+      REPORT,
+      { id: 'r-2', caseRef: 'RS-CASE-2', issueType: 'Dispute about tenancy terms', category: 'dispute', description: 'Terms changed.', status: 'in_review' },
+    ]),
+  }));
+  renderAt('/admin', '/admin', <AdminDashboardPage />);
+
+  const alerts = await screen.findByRole('region', { name: /policy alerts/i });
+  expect(within(alerts).getByText(/Long Advance Flat/)).toBeInTheDocument();
+  expect(await screen.findByText(/RS-CASE-1 • Identity concern/)).toBeInTheDocument();
+  expect(screen.queryByText(/RS-CASE-2 • /)).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('tab', { name: /disputes/i }));
+  expect(await screen.findByText(/RS-CASE-2 • /)).toBeInTheDocument();
 });
 
 test('an overview failure shows an error instead of zeros', async () => {
@@ -144,4 +170,13 @@ test('an overview failure shows an error instead of zeros', async () => {
   renderAt('/admin', '/admin', <AdminDashboardPage />);
   expect(await screen.findByText(/WORKFLOW_UNAVAILABLE/)).toBeInTheDocument();
   expect(screen.queryByRole('region', { name: /portfolio overview/i })).not.toBeInTheDocument();
+});
+
+test('verifying a listing confirms the decision', async () => {
+  stubApi(apiUser('admin'), routes({
+    'POST /api/admin/properties/p-1/verify': { property: { ...PENDING, status: 'verified' } },
+  }));
+  renderAt('/admin', '/admin', <AdminDashboardPage />);
+  await userEvent.click(await screen.findByRole('button', { name: /verify listing/i }));
+  expect(await screen.findByText(/RS-1 • Pending Home is verified/)).toBeInTheDocument();
 });

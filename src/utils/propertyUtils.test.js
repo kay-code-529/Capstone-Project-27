@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculateTrustScore, filterProperties, sortProperties, getVerificationSteps } from './propertyUtils.js';
+import { calculateTrustScore, filterProperties, sortProperties, getVerificationSteps, locationLine } from './propertyUtils.js';
 import { createInitialState } from '../data/seed.js';
 
 const { properties } = createInitialState();
@@ -57,5 +57,13 @@ describe('getVerificationSteps', () => {
     const steps = getVerificationSteps(clean);
     expect(steps.map((s) => s.label)).toEqual(['Submitted', 'Inspected', 'Verified']);
     expect(steps.every((s) => s.done)).toBe(true);
+  });
+});
+
+describe('locationLine', () => {
+  it('does not repeat a city the address already names', () => {
+    expect(locationLine({ addressLabel: 'Ambassadorial Enclave, East Legon, Accra', city: 'Accra', region: 'Greater Accra' }))
+      .toBe('Ambassadorial Enclave, East Legon, Accra, Greater Accra');
+    expect(locationLine({ city: 'Kumasi', region: 'Ashanti' })).toBe('Kumasi, Ashanti');
   });
 });

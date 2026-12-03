@@ -18,12 +18,14 @@ const AboutPage = lazy(() => import('./pages/AboutPage.jsx'));
 const HowVerificationWorksPage = lazy(() => import('./pages/InfoPages.jsx').then((module) => ({ default: module.HowVerificationWorksPage })));
 const NotFoundPage = lazy(() => import('./pages/InfoPages.jsx').then((module) => ({ default: module.NotFoundPage })));
 const SupportPage = lazy(() => import('./pages/InfoPages.jsx').then((module) => ({ default: module.SupportPage })));
+const PhotoCreditsPage = lazy(() => import('./pages/InfoPages.jsx').then((module) => ({ default: module.PhotoCreditsPage })));
 const TermsPage = lazy(() => import('./pages/InfoPages.jsx').then((module) => ({ default: module.TermsPage })));
 const AccountPage = lazy(() => import('./pages/AccountPage.jsx'));
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage.jsx'));
 const RenterDashboardPage = lazy(() => import('./pages/renter/RenterDashboardPage.jsx'));
 const RequestsPage = lazy(() => import('./pages/renter/RequestsPage.jsx'));
 const ReportPage = lazy(() => import('./pages/renter/ReportPage.jsx'));
+const LandlordCasesPage = lazy(() => import('./pages/renter/ReportPage.jsx').then((m) => ({ default: m.LandlordCasesPage })));
 const HandoverPage = lazy(() => import('./pages/renter/HandoverPage.jsx'));
 const LandlordDashboardPage = lazy(() => import('./pages/landlord/LandlordDashboardPage.jsx'));
 const ListingFormPage = lazy(() => import('./pages/landlord/ListingFormPage.jsx'));
@@ -41,6 +43,7 @@ const PUBLIC_ROUTES = [
   ['/how-verification-works', HowVerificationWorksPage],
   ['/support', SupportPage],
   ['/terms', TermsPage],
+  ['/photo-credits', PhotoCreditsPage],
   ['/about', AboutPage],
   ['/login', LoginPage],
   ['/signup', SignupPage],
@@ -59,6 +62,7 @@ const ROLE_ROUTES = [
   ['/landlord', ['landlord'], LandlordDashboardPage],
   ['/landlord/submit', ['landlord'], ListingFormPage],
   ['/landlord/listings/:id', ['landlord'], ListingStatusPage],
+  ['/landlord/cases', ['landlord'], LandlordCasesPage],
   ['/inspector', ['inspector'], InspectorDashboardPage],
   ['/inspector/:id', ['inspector'], InspectionPage],
   ['/admin', ['admin'], AdminDashboardPage],

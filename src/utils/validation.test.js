@@ -32,8 +32,6 @@ describe('validateListingDraft', () => {
       monthlyRent: 3200,
       advanceMonths: 6,
       photos: [],
-      idType: 'National ID',
-      idNumber: 'GHA-000000000-0',
       declaration: false,
     });
     expect(result.errors.photos).toBeTruthy();

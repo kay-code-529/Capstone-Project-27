@@ -1,6 +1,6 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import WalkthroughPlayer, { SCENES, SCENE_DURATION_MS } from './WalkthroughPlayer.jsx';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { describe, expect, test, vi } from 'vitest';
+import WalkthroughPlayer, { SCENES, sceneAt } from './WalkthroughPlayer.jsx';
 import PropertyVideoTour from './PropertyVideoTour.jsx';
 import AreaMap from './AreaMap.jsx';
 
@@ -17,101 +17,53 @@ describe('media components', () => {
   });
 });
 
-describe('nine-scene walkthrough', () => {
-  const originalMatchMedia = window.matchMedia;
-
-  beforeEach(() => {
-    vi.useFakeTimers();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-    window.matchMedia = originalMatchMedia;
-  });
-
-  const click = (name) => fireEvent.click(screen.getByRole('button', { name }));
-  const advance = (ms) => act(() => { vi.advanceTimersByTime(ms); });
-  const expectScene = (n) =>
-    expect(screen.getByRole('heading', { name: new RegExp(`^scene ${n} `, 'i') })).toBeInTheDocument();
-
-  function reduceMotion() {
-    window.matchMedia = (query) => ({
-      matches: query.includes('reduce'),
-      media: query,
-      addEventListener() {},
-      removeEventListener() {},
-    });
-  }
-
-  test('has nine scenes from the fraud problem to the brand line', () => {
+describe('walkthrough video', () => {
+  test('has nine scenes in order, from the problem to the brand line', () => {
     expect(SCENES).toHaveLength(9);
-    expect(SCENES[0].caption).toMatch(/rental fraud/i);
-    expect(SCENES[8].caption).toMatch(/Inspected rentals with a clear record of what was checked\.$/);
+    expect(SCENES.map((scene) => scene.start)).toEqual([...SCENES.map((scene) => scene.start)].sort((a, b) => a - b));
+    expect(SCENES[0].title).toBe('The problem');
+    expect(SCENES[8].caption).toMatch(/clear record of what was checked/i);
   });
 
-  test('is labelled a storyboard, not finished video', () => {
-    render(<WalkthroughPlayer />);
-    expect(screen.getByText(/illustrated storyboard — not a video/i)).toBeInTheDocument();
+  test('is a real video with captions, controls and no autoplay', () => {
+    const { container } = render(<WalkthroughPlayer />);
+    const video = container.querySelector('video');
+    expect(video).toHaveAttribute('controls');
+    expect(video).not.toHaveAttribute('autoplay');
+    expect(video).toHaveAttribute('poster', '/assets/walkthrough/walkthrough-poster.jpg');
+    expect(container.querySelector('source')).toHaveAttribute('src', '/assets/walkthrough/walkthrough.webm');
+    const track = container.querySelector('track');
+    expect(track).toHaveAttribute('kind', 'captions');
+    expect(track).toHaveAttribute('srclang', 'en');
+    expect(screen.getByText(/screen recording of RentSafe Ghana using sample listings/i)).toBeInTheDocument();
   });
 
-  test('play, pause and replay update the scene', () => {
-    render(<WalkthroughPlayer />);
-    expectScene(1);
-    advance(SCENE_DURATION_MS * 2);
-    expectScene(1);
-    click(/play walkthrough/i);
-    advance(SCENE_DURATION_MS);
-    expectScene(2);
-    click(/pause walkthrough/i);
-    advance(SCENE_DURATION_MS * 3);
-    expectScene(2);
-    click(/replay/i);
-    expectScene(1);
-    advance(SCENE_DURATION_MS);
-    expectScene(2);
+  test('the transcript lists every scene and can jump to it', () => {
+    const play = vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockResolvedValue();
+    const { container } = render(<WalkthroughPlayer />);
+    const list = screen.getByRole('list', { name: /walkthrough scenes/i });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(9);
+    fireEvent.click(screen.getByRole('button', { name: /play from request a viewing/i }));
+    expect(container.querySelector('video').currentTime).toBeCloseTo(SCENES[6].start);
+    expect(play).toHaveBeenCalled();
+    play.mockRestore();
   });
 
-  test('stops on scene nine and can play again from the start', () => {
-    render(<WalkthroughPlayer />);
-    click(/play walkthrough/i);
-    for (let i = 0; i < 12; i += 1) advance(SCENE_DURATION_MS);
-    expectScene(9);
-    click(/play walkthrough/i);
-    expectScene(1);
+  test('shows the scene that is playing', () => {
+    const { container } = render(<WalkthroughPlayer />);
+    expect(sceneAt(0)).toBe(0);
+    expect(sceneAt(SCENES[7].start + 1)).toBe(7);
+    const video = container.querySelector('video');
+    video.currentTime = SCENES[3].start + 0.5;
+    fireEvent.timeUpdate(video);
+    expect(screen.getByText(/scene 4 of 9/i).parentElement).toHaveTextContent('Examine a property');
   });
 
-  test('previous, next and arrow keys step through scenes', () => {
-    render(<WalkthroughPlayer />);
-    expect(screen.getByRole('button', { name: /previous scene/i })).toBeDisabled();
-    click(/next scene/i);
-    expectScene(2);
-    const player = screen.getByRole('region', { name: /walkthrough/i });
-    fireEvent.keyDown(player, { key: 'ArrowRight' });
-    expectScene(3);
-    fireEvent.keyDown(player, { key: 'ArrowLeft' });
-    expectScene(2);
-    fireEvent.keyDown(player, { key: 'End' });
-    expectScene(9);
-    fireEvent.keyDown(player, { key: 'Home' });
-    expectScene(1);
-  });
-
-  test('the transcript contains all nine captions', () => {
-    render(<WalkthroughPlayer />);
-    const items = within(screen.getByRole('list', { name: /transcript/i, hidden: true }))
-      .getAllByRole('listitem', { hidden: true });
-    expect(items).toHaveLength(9);
-    SCENES.forEach((scene, index) => expect(items[index]).toHaveTextContent(scene.caption));
-  });
-
-  test('reduced motion never auto-advances but stays navigable', () => {
-    reduceMotion();
-    render(<WalkthroughPlayer />);
-    expect(screen.queryByRole('button', { name: /play walkthrough/i })).not.toBeInTheDocument();
-    click(/replay/i);
-    advance(SCENE_DURATION_MS * 5);
-    expectScene(1);
-    click(/next scene/i);
-    expectScene(2);
+  test('falls back to the transcript and a download link if the video cannot play', () => {
+    const { container } = render(<WalkthroughPlayer />);
+    fireEvent.error(container.querySelector('video'));
+    expect(screen.getByText(/could not be played/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /download the video/i })).toHaveAttribute('href', '/assets/walkthrough/walkthrough.webm');
+    expect(container.querySelector('details')).toHaveAttribute('open');
   });
 });

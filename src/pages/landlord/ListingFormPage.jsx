@@ -19,8 +19,6 @@ const EMPTY = {
   address: '',
   monthlyRent: '',
   advanceMonths: 6,
-  idType: 'National ID',
-  idNumber: '',
   declaration: false,
 };
 
@@ -71,25 +69,26 @@ function ListingForm({ listing }) {
   const submitListing = useSubmitListing();
   const [draft, setDraft] = useState(() => draftFrom(listing));
   const [photos, setPhotos] = useState([]);
+  const [video, setVideo] = useState(null);
   const [errors, setErrors] = useState({});
   const set = (key, value) => setDraft((current) => ({ ...current, [key]: value }));
   const stored = (listing?.media ?? []).filter((item) => item.kind === 'photo');
+  const storedVideo = (listing?.media ?? []).find((item) => item.kind === 'video');
   const photoCount = stored.length + photos.length;
 
   const steps = [
     ['Details', draft.title.trim() && draft.area.trim()],
     ['Pricing', Number(draft.monthlyRent) > 0 && Number(draft.advanceMonths) > 0],
     ['Photos', photoCount >= 4],
-    ['Identification', draft.idNumber.trim() && draft.declaration],
+    ['Declaration', draft.declaration],
   ];
 
   const submit = (event) => {
     event.preventDefault();
-    const result = validateListingDraft({ ...draft, photos: [...stored, ...photos] });
+    const result = validateListingDraft({ ...draft, photos: [...stored, ...photos], video });
     setErrors(result.errors);
     if (!result.valid) return;
 
-    // The ID number is for the in-person check only: it is never sent or stored.
     const values = {
       title: draft.title.trim(),
       type: draft.type,
@@ -101,7 +100,7 @@ function ListingForm({ listing }) {
       advanceMonths: Number(draft.advanceMonths),
     };
     submitListing.mutate(
-      { id: listing?.id, values, photos, status: NEXT_STATUS[listing?.status ?? 'draft'] },
+      { id: listing?.id, values, photos, video, status: NEXT_STATUS[listing?.status ?? 'draft'] },
       { onSuccess: (id) => navigate(`/landlord/listings/${id}`) },
     );
   };
@@ -150,11 +149,23 @@ function ListingForm({ listing }) {
       </section>
 
       <section className="card stack">
-        <h2>4. Landlord Identification</h2>
-        <Field label="Government-Issued ID Type" htmlFor="idType" error={errors.idType}>
-          <select id="idType" value={draft.idType} onChange={(e) => set('idType', e.target.value)}><option>National ID</option><option>Passport</option></select>
+        <h2>4. Video tour (optional)</h2>
+        <p className="form-note">A short walk-through of the rooms helps renters understand the layout. MP4, WebM or MOV, up to 10 MB. Renters see it once the listing is verified.</p>
+        {storedVideo && !video && <p>A video tour is already saved for this listing.</p>}
+        <Field label="Video tour" htmlFor="video" error={errors.video}>
+          <input id="video" type="file" accept=".mp4,.webm,.mov" onChange={(e) => { setVideo(e.target.files?.[0] ?? null); e.target.value = ''; }} />
         </Field>
-        <Field label="ID Number" htmlFor="idNumber" hint="Have it ready for the inspector, who checks it in person. It is not sent or stored by this form." error={errors.idNumber}><input id="idNumber" autoComplete="off" value={draft.idNumber} onChange={(e) => set('idNumber', e.target.value)} /></Field>
+        {video && (
+          <p className="file-list">
+            <span>{video.name} ({Math.round(video.size / 1024 / 102.4) / 10} MB)</span>{' '}
+            <button type="button" className="link-button" onClick={() => setVideo(null)}>Remove</button>
+          </p>
+        )}
+      </section>
+
+      <section className="card stack">
+        <h2>5. Landlord identity and declaration</h2>
+        <p>Bring your Ghana Card (or passport) to the inspection. The inspector checks it in person against your account name. RentSafe records only that the check happened; it never asks for or stores the card number.</p>
         <label className="checkbox"><input type="checkbox" checked={draft.declaration} onChange={(e) => set('declaration', e.target.checked)} /> I certify that I am the legal owner or authorized representative of this property, and I consent to an on-site physical inspection by a RentSafe inspector.</label>
         {errors.declaration && <p className="field__error" role="alert">{errors.declaration}</p>}
       </section>

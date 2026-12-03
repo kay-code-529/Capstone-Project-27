@@ -39,8 +39,10 @@ export function createApp(options = {}) {
   app.set('trust proxy', env.isProduction ? 1 : false);
   app.use(
     helmet({
-      // blob: is for previews of photos chosen in the listing form.
-      contentSecurityPolicy: { directives: { 'img-src': ["'self'", 'data:', 'blob:'] } },
+      // blob: is for previews of photos chosen in the listing form; the tiles are the area map.
+      contentSecurityPolicy: {
+        directives: { 'img-src': ["'self'", 'data:', 'blob:', 'https://tile.openstreetmap.org'] },
+      },
     }),
   );
   app.use(cors({ origin: env.clientOrigin, credentials: true }));

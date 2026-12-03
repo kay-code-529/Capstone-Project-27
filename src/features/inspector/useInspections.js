@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '../../api/client.js';
 import { apiSend } from '../../api/csrf.js';
@@ -35,12 +36,28 @@ export const useClaimInspection = () =>
   useInspectionAction((propertyId) =>
     apiSend('/api/inspections', { method: 'POST', body: { propertyId } }));
 
-export const useCompleteInspection = (id) =>
-  useInspectionAction(({ items, notes }) =>
-    apiSend(`/api/inspections/${encodeURIComponent(id)}/complete`, {
+// Evidence files are uploaded first, then listed on the inspection. A retry
+// after a failed approval reuses files that were already stored.
+export const useCompleteInspection = (id) => {
+  const uploaded = useRef(new Map()).current;
+  return useInspectionAction(async ({ items, notes, landlordIdSeen, files = [] }) => {
+    const evidence = [];
+    for (const file of files) {
+      if (!uploaded.has(file)) {
+        const body = new FormData();
+        body.set('kind', 'evidence');
+        body.set('file', file);
+        const { media } = await apiSend('/api/uploads', { method: 'POST', body });
+        uploaded.set(file, media.id);
+      }
+      evidence.push({ mediaId: uploaded.get(file), label: file.name });
+    }
+    return apiSend(`/api/inspections/${encodeURIComponent(id)}/complete`, {
       method: 'POST',
-      body: { items, notes },
-    }));
+      body: { items, notes, landlordIdSeen, evidence },
+    });
+  });
+};
 
 export const useRequestChanges = (id) =>
   useInspectionAction((reason) =>

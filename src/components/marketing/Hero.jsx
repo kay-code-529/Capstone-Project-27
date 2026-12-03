@@ -1,9 +1,12 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Banknote, Building2, MapPin, Search, ShieldCheck } from 'lucide-react';
 import Badge from '../ui/Badge.jsx';
 import Button from '../ui/Button.jsx';
 import TrustStrip from './TrustStrip.jsx';
+import { creditFor } from '../../data/photoCredits.js';
+
+const HERO_PHOTO = '/assets/photos/dzorwulu-house-wall.jpg';
 
 const LOCATIONS = ['East Legon, Accra', 'Madina, Accra', 'Cantonments, Accra', 'Spintex, Accra', 'Ayeduase, Kumasi'];
 const TYPES = ['Apartment / Flat', 'Self-Contained House', 'Studio / Chamber & Hall'];
@@ -41,7 +44,9 @@ export default function Hero() {
   };
 
   return (
-    <section className="hero">
+    <section className="hero hero--photo">
+      <img className="hero__photo" src={HERO_PHOTO} alt="" fetchPriority="high" decoding="async" />
+      <div className="hero__shade" aria-hidden="true" />
       <div className="container hero__inner">
         <Badge tone="blue" className="hero__badge"><ShieldCheck size={14} aria-hidden="true" /> ONLY VERIFIED LISTINGS ARE PUBLISHED</Badge>
         <h1>Find Verified Rentals You Can Trust</h1>
@@ -67,6 +72,7 @@ export default function Hero() {
         </form>
         <TrustStrip />
       </div>
+      <p className="hero__credit">Photo: {creditFor(HERO_PHOTO)?.author}, Dzorwulu, Accra ({creditFor(HERO_PHOTO)?.license}). <Link to="/photo-credits">Credits</Link></p>
     </section>
   );
 }

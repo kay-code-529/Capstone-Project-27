@@ -9,38 +9,48 @@ import { useReports, useSubmitReport } from '../../features/renter/useReports.js
 import { useSavedHomes } from '../../features/renter/useSavedHomes.js';
 import { useViewingRequests } from '../../features/viewingRequests/useViewingRequests.js';
 import { useAuth } from '../../state/AuthProvider.jsx';
+import { useMyListings } from '../../features/landlord/useListings.js';
+import { CASE_CATEGORIES } from '../../../shared/cases.js';
 
-const ISSUE_TYPES = [
-  'Property does not match the listing',
-  'Duplicate listing',
-  'Suspicious payment request',
-  'Identity concern',
-  'Other',
-];
+// Renters can raise any kind of case; landlords raise disputes and support requests.
+const CATEGORIES_FOR = {
+  renter: ['listing', 'dispute', 'support'],
+  landlord: ['dispute', 'support'],
+};
 
+/** Listings this renter has saved or asked to view: the only ones they can name. */
 export default function ReportPage() {
-  const { session } = useAuth();
   const saved = useSavedHomes();
   const requests = useViewingRequests();
+  const related = new Map();
+  for (const home of saved.data?.data ?? []) related.set(home.id, home.title);
+  for (const { property } of requests.data?.data ?? []) {
+    if (property) related.set(property.id, property.title);
+  }
+  return <CasesPage role="renter" related={related} />;
+}
+
+export function LandlordCasesPage() {
+  const listings = useMyListings();
+  const related = new Map((listings.data?.data ?? []).map((listing) => [listing.id, listing.title]));
+  return <CasesPage role="landlord" related={related} />;
+}
+
+function CasesPage({ role, related }) {
+  const { session } = useAuth();
   const reports = useReports();
   const submitReport = useSubmitReport();
   const uploaded = useRef(null);
+  const categories = CATEGORIES_FOR[role];
   const [form, setForm] = useState({
     propertyId: '',
-    issueType: ISSUE_TYPES[0],
+    issueType: CASE_CATEGORIES[categories[0]].issueTypes[0],
     description: '',
     contactEmail: null,
   });
   const [file, setFile] = useState(null);
   const set = (key, value) => setForm((current) => ({ ...current, [key]: value }));
   const contactEmail = form.contactEmail ?? session.email;
-
-  // Only listings this renter has saved or asked to view can be named here.
-  const related = new Map();
-  for (const home of saved.data?.data ?? []) related.set(home.id, home.title);
-  for (const { property } of requests.data?.data ?? []) {
-    if (property) related.set(property.id, property.title);
-  }
 
   const submit = (event) => {
     event.preventDefault();
@@ -56,15 +66,15 @@ export default function ReportPage() {
 
   return (
     <DashboardLayout
-      role="renter"
-      eyebrow="Renter / Reports"
-      title="Report a problem"
+      role={role}
+      eyebrow={role === 'renter' ? 'Renter / Reports' : 'Landlord / Disputes & support'}
+      title={role === 'renter' ? 'Report a problem' : 'Disputes and support'}
       lead="Tell the team what happened. For emergencies, contact local emergency services."
-      aside={<SidePanel title="What happens next" lines={['An administrator reviews your report and updates its status here.', 'Submitting a report does not issue a refund or reverse a payment.']} />}
+      aside={<SidePanel title="What happens next" lines={['An administrator reviews your case, updates its status here and records the outcome.', 'RentSafe does not hold money, so opening a case does not issue a refund or reverse a payment.']} />}
     >
       {submitReport.isSuccess ? (
         <div className="card stack" role="status">
-          <strong>Your report has been saved for review.</strong>
+          <strong>Your case has been saved for review.</strong>
           <p>Case {submitReport.data.report.caseRef} · Status: awaiting review</p>
           <p>Submitting a report does not automatically issue a refund or reverse a payment.</p>
         </div>
@@ -78,7 +88,11 @@ export default function ReportPage() {
           </Field>
           <Field label="Issue type" htmlFor="report-issue">
             <select id="report-issue" value={form.issueType} onChange={(e) => set('issueType', e.target.value)}>
-              {ISSUE_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
+              {categories.map((key) => (
+                <optgroup key={key} label={CASE_CATEGORIES[key].label}>
+                  {CASE_CATEGORIES[key].issueTypes.map((type) => <option key={type} value={type}>{type}</option>)}
+                </optgroup>
+              ))}
             </select>
           </Field>
           <Field label="What happened?" htmlFor="report-detail" hint="Include dates and facts. Do not share passwords or full ID numbers.">
@@ -109,7 +123,7 @@ export default function ReportPage() {
             />
           </Field>
           <ActionError error={submitReport.error} />
-          <Button type="submit" loading={submitReport.isPending}>Submit report</Button>
+          <Button type="submit" loading={submitReport.isPending}>{role === 'renter' ? 'Submit report' : 'Open case'}</Button>
         </form>
       )}
 
@@ -122,11 +136,12 @@ export default function ReportPage() {
                 <li key={report.id} className="card">
                   <strong>{report.caseRef}</strong>
                   <p>{report.issueType} · Status: {report.status.replaceAll('_', ' ')}</p>
+                  {report.adminNote && <p><strong>Outcome:</strong> {report.adminNote}</p>}
                 </li>
               ))}
             </ul>
           ) : (
-            <p>You have not reported a problem.</p>
+            <p>You have not opened a case.</p>
           ))}
         </QueryState>
       </section>

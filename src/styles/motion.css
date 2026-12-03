@@ -1,39 +1,15 @@
-.walkthrough-player__screen {
-  background: var(--navy);
-  color: #fff;
-  border-radius: var(--radius-card);
-  padding: clamp(1.25rem, 4vw, 2.5rem);
-  min-height: clamp(280px, 40vw, 420px);
-  display: grid;
-  grid-template-rows: auto 1fr auto auto;
-  gap: 0.75rem;
-}
-
-.walkthrough-player__screen h3,
-.walkthrough-player__screen p { color: inherit; margin: 0; }
-.walkthrough-player__label {
-  display: inline-flex;
-  width: fit-content;
-  padding: 0.3rem 0.7rem;
-  border-radius: 9999px;
-  background: rgba(255,255,255,0.14);
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
-.walkthrough-player__scene { display: grid; gap: 1rem; align-content: center; justify-items: start; }
-.walkthrough-player__scene h3 { font-size: clamp(1.4rem, 4vw, var(--text-3xl)); }
-.walkthrough-player__icon { color: #7fb4f5; }
-.walkthrough-player__count { font-size: 0.85rem; }
-.walkthrough-player__progress { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; }
-.walkthrough-player__progress span { height: 4px; border-radius: 2px; background: #29476e; }
-.walkthrough-player__progress .is-done { background: #7fb4f5; }
-.walkthrough-player__transcript { margin-top: 1rem; }
+.walkthrough-player { display: grid; gap: 0.75rem; }
+.walkthrough-player__video { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--radius-card); background: var(--navy); }
+.walkthrough-player__video:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+.walkthrough-player__fallback { border-radius: var(--radius-card); background: #f7f9ff; border: 1px dashed #b8c7dc; padding: 1.25rem; }
+.walkthrough-player__now { justify-content: space-between; align-items: center; }
+.walkthrough-player__now p { margin: 0; }
 .walkthrough-player__transcript summary { cursor: pointer; font-weight: 600; padding-block: 0.6rem; }
-.walkthrough-player__transcript li { margin-bottom: 0.5rem; color: var(--text-secondary); }
-
-.walkthrough-player__controls { margin-top: 1rem; }
-.walkthrough-player__caption { margin: 1rem 0 0; color: var(--text-secondary); }
+.walkthrough-player__transcript ol { display: grid; gap: 0.5rem; padding-left: 1.25rem; }
+.walkthrough-player__transcript li { color: var(--text-secondary); }
+.walkthrough-player__transcript li > div { display: inline; }
+.walkthrough-player__transcript li .link-button { display: inline-flex; align-items: center; gap: 0.25rem; margin-left: 0.5rem; }
+.walkthrough-player__transcript li.is-current { color: var(--text-primary, inherit); }
 
 .media-placeholder {
   min-height: 180px;

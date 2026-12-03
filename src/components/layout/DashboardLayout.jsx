@@ -31,6 +31,7 @@ const NAV = {
   landlord: [
     ['/landlord', 'My listings', LayoutDashboard],
     ['/landlord/submit', 'List a property', SquarePlus],
+    ['/landlord/cases', 'Disputes & support', Flag],
     ['/browse', 'Browse homes', Search],
     ACCOUNT,
   ],
@@ -42,6 +43,7 @@ const NAV = {
     ['/admin', 'Dashboard', LayoutDashboard],
     ['/admin#pending-verification', 'Listings', ClipboardCheck],
     ['/admin#flagged-duplicates', 'Flagged', ShieldAlert],
+    ['/admin#cases', 'Cases', Flag],
     ACCOUNT,
   ],
 };

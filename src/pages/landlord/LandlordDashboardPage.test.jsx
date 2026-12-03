@@ -38,7 +38,6 @@ async function fillForm({ advance = '6', files = photos() } = {}) {
   await userEvent.clear(screen.getByLabelText(/advance months requested/i));
   await userEvent.type(screen.getByLabelText(/advance months requested/i), advance);
   await userEvent.upload(screen.getByLabelText(/property photos/i), files);
-  await userEvent.type(screen.getByLabelText(/id number/i), 'GHA-000000000-0');
   await userEvent.click(screen.getByRole('checkbox'));
 }
 
@@ -128,8 +127,8 @@ test('a failed photo is retried without creating a second listing', async () => 
   expect(sent[0].body.get('propertyId')).toBe('p-9');
   const patches = calls.filter((call) => call.method === 'PATCH');
   expect(patches.at(-1).body).toEqual({ status: 'submitted' });
-  // The ID number is checked in person and never leaves the browser.
-  expect(JSON.stringify(calls.map((call) => call.body))).not.toContain('GHA-000000000-0');
+  // The form never asks for an ID number; the inspector checks the card in person.
+  expect(screen.queryByLabelText(/id number/i)).toBeNull();
 });
 
 test('the status page shows the inspector notes and an edit link', async () => {
@@ -151,7 +150,6 @@ test('corrections are resubmitted, never verified, and a listing in review canno
   const advance = await screen.findByLabelText(/advance months requested/i);
   await userEvent.clear(advance);
   await userEvent.type(advance, '6');
-  await userEvent.type(screen.getByLabelText(/id number/i), 'GHA-000000000-0');
   await userEvent.click(screen.getByRole('checkbox'));
   await userEvent.click(screen.getByRole('button', { name: /save corrections and send/i }));
   expect(await screen.findByText('status page')).toBeInTheDocument();

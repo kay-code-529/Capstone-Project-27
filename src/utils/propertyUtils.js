@@ -1,3 +1,4 @@
+import { utilitiesConfirmed } from '../../shared/inspection.js';
 import { calculateTrust } from '../../shared/trust.js';
 
 // Backwards-compatible frontend alias. The shared module owns the formula and
@@ -36,7 +37,7 @@ export function filterProperties(properties, filters = {}) {
     }
     if (verification === 'inspected' && !property.inspectedAt) return false;
     if (verification === 'idChecked' && !property.landlord?.idChecked) return false;
-    if (verification === 'metersTested' && !property.inspection?.items?.utilitiesConfirmed) return false;
+    if (verification === 'metersTested' && !utilitiesConfirmed(property.inspection?.items)) return false;
     const { riskBand } = calculateTrustScore(property);
     if (maxRisk === 'low' && riskBand !== 'low') return false;
     if (maxRisk === 'mediumLow' && riskBand === 'high') return false;
@@ -78,4 +79,20 @@ export function formatRent(amount) {
 
 export function getAdvanceTotal(property) {
   return property.monthlyRent * property.advanceMonths;
+}
+
+/** "Area, City, Region" without repeating a place the address already names. */
+export function locationLine(property = {}) {
+  const seen = new Set();
+  return [property.addressLabel, property.city, property.region]
+    .filter(Boolean)
+    .flatMap((part) => String(part).split(','))
+    .map((part) => part.trim())
+    .filter((part) => {
+      const key = part.toLowerCase();
+      if (!part || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .join(', ');
 }

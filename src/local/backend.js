@@ -124,7 +124,8 @@ function buildRoutes(s) {
     ['GET', '/api/reports/:id', any, [], async ({ user, params }) => [200, { report: await s.workflow.getReport(user, params.id) }]],
     ['PATCH', '/api/reports/:id/status', ['admin'], [
       body('status').isIn(['awaiting_review', 'in_review', 'resolved', 'dismissed']).withMessage('status is not a supported report status.'),
-    ], async ({ user, params, body: input }) => [200, { report: await s.workflow.updateReportStatus(user.id, params.id, input.status) }]],
+      body('note').optional({ nullable: true }).isString().withMessage('note must be a string.'),
+    ], async ({ user, params, body: input }) => [200, { report: await s.workflow.updateReportStatus(user.id, params.id, input.status, input.note) }]],
 
     ['POST', '/api/uploads', any, [], async ({ user, body: form }) => {
       const field = (name) => (typeof form?.get === 'function' ? form.get(name) : form?.[name]);

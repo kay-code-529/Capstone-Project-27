@@ -33,5 +33,5 @@ export const useResolveDuplicate = () =>
 export const useResolveHighRisk = () =>
   useDecision(({ id, reason }) => post(`high-risk/${ref(id)}/resolve`, { reason }));
 export const useReportStatus = () =>
-  useDecision(({ id, status }) =>
-    apiSend(`/api/reports/${ref(id)}/status`, { method: 'PATCH', body: { status } }));
+  useDecision(({ id, status, note }) =>
+    apiSend(`/api/reports/${ref(id)}/status`, { method: 'PATCH', body: { status, ...(note ? { note } : {}) } }));

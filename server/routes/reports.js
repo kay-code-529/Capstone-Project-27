@@ -41,6 +41,7 @@ export function createReportRoutes({ workflowService }) {
     body('status')
       .isIn(['awaiting_review', 'in_review', 'resolved', 'dismissed'])
       .withMessage('status is not a supported report status.'),
+    body('note').optional({ nullable: true }).isString().withMessage('note must be a string.'),
     validate,
     controller.updateReportStatus,
   );

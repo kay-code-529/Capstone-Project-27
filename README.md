@@ -19,7 +19,7 @@ Copy `.env.example` to `.env` and fill values locally. Never commit `.env`. In d
 
 Until a PostgreSQL database is set up, the app runs in **browser storage mode**, the default:
 
-- The server's own services and validation rules run inside the page (`src/local/`). Tables are saved in `localStorage` under `rentsafe.data.v1`; uploaded files go into IndexedDB, because `localStorage` holds only about 5 MB.
+- The server's own services and validation rules run inside the page (`src/local/`). Tables are saved in `localStorage` under `rentsafe.data.v3`; uploaded files go into IndexedDB, because `localStorage` holds only about 5 MB.
 - Everything stays on that one device and browser profile. Nobody else sees it, and clearing the site's data deletes it.
 - Anyone using that browser profile can read and change the data, so it is not for real identity documents or private files.
 - No email is sent: a password reset shows its link on screen.
@@ -29,6 +29,11 @@ Until a PostgreSQL database is set up, the app runs in **browser storage mode**,
 `npm.cmd run dev:web` or `npm.cmd run build` is enough; the Express server is not needed.
 
 To switch back to the server and PostgreSQL, build with `VITE_DATA_SOURCE=api` (for example in `.env`). The page tests always run in API mode.
+
+## Photos and the walkthrough video
+
+- Sample listings use real photographs from Wikimedia Commons (CC0, CC BY or CC BY-SA), not AI images or renders. Each photo is credited under the gallery and on `/photo-credits`; they illustrate the sample listings and are not photos of those properties. See `public/assets/README.md`.
+- The home page walkthrough (`public/assets/walkthrough/`) is a 1:54 screen recording of this app running on sample data: searching, a listing, the trust report, a viewing request, an inspection and the admin's final decision. It is silent, has English captions (`walkthrough.en.vtt`), never plays by itself, and lists every scene as text. The scene text lives in `src/data/walkthrough.js`. To re-record after a UI change, record the built app again and update each scene's `start` time and the captions.
 
 ## Current scripts
 
@@ -53,7 +58,7 @@ To switch back to the server and PostgreSQL, build with `VITE_DATA_SOURCE=api` (
 - `docs/` — design, implementation plans, API contract, QA and project documentation
 - `server/` — Express app, environment/database config, health route and API tests
 - `src/api/` — browser API client with normalized errors
-- `shared/` — policy, trust-score and sample-record rules used by both sides
+- `shared/` — policy, trust-score, inspection checklist, case categories and sample-record rules used by both sides
 
 ## Full-stack boundaries
 

@@ -112,7 +112,7 @@ export default function HomePage() {
           <div className="section-heading">
             <div>
               <h2>See How RentSafe Works</h2>
-              <p className="section-kicker">A nine-scene illustrated walkthrough of the verified rental journey.</p>
+              <p className="section-kicker">A two-minute screen recording of the app, from searching for a home to an inspected, verified listing.</p>
             </div>
             <Link to="/how-verification-works">Learn more <ArrowRight size={16} aria-hidden="true" /></Link>
           </div>

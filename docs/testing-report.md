@@ -220,3 +220,16 @@ Database-backed suites must be reported as `SKIPPED` when `TEST_DATABASE_URL` is
 - `npm.cmd run build`: exits 0. The browser backend is a separate chunk (365 kB) loaded on first data request. Vite prints "externalized for browser compatibility" warnings for Sequelize while resolving the server-only code paths; that code is not in the output.
 - Headless Chrome against `vite preview`, no server running: storage notice shown, sample listings on browse, staff roles on sign-up, landlord sign-up and sign-in, still signed in after reload, account saved in `localStorage` without the plain password, reset link shown, zero `/api` network requests, zero console errors.
 - Not checked in a real browser: showing an uploaded photo from IndexedDB (only covered by the unit test of the upload itself). Manual QA is still pending.
+
+## 2026-12-03: remaining brief items, real photos and the walkthrough video
+
+Toolchain: Vite 8.4.0, Vitest 5.1.2 and Rolldown 1.3.4 as declared in `package.json` (BL-010 closed).
+
+- `npm.cmd test -- --run`: 155 passed. New or changed tests cover the five-item inspection checklist and ID confirmation, the admin cases tabs with required outcome notes, policy alerts and the verify confirmation, landlord disputes and support cases, the gallery's full-screen view and photo credits, the credits page, the walkthrough video player (controls, captions, no autoplay, scene jumps, fallback), the location line, and in the browser backend a listing taken through inspection with evidence to verification plus video-tour upload checks.
+- `npm.cmd run test:api`: 114 passed, 1 SKIPPED (no `TEST_DATABASE_URL`). New: completion is refused without the ID confirmation or with evidence the inspector did not upload; closing a case needs a note; overview returns case counts per category and policy alerts.
+- The form tests type character by character, and the full run hit the default 5 s test timeout on this machine. The timeout is now 15 s (`vite.config.js`); the same tests pass alone.
+- `npm.cmd run build`: exits 0 with no warnings. Sequelize is no longer pulled into the browser build (BL-030).
+- Headless Chrome against `vite preview`, browser storage: the existing smoke run passes (sign-up, sign-in, reload, reset link, no `/api` requests, no console errors).
+- Walkthrough video: recorded from the built app in headless Chrome (screencast frames), then encoded in the browser to VP9 WebM, 1280×720, 1:54, 8.6 MB, silent, with 17 English caption cues. Played back on the home page in headless Chrome: duration 114.1 s, playback advances, jumping to "Request a viewing" seeks to 58.9 s, the matching caption is active, autoplay is off, no console errors. Frames were checked by eye at nine points.
+- The recording found BL-031 and BL-032, now fixed. The policy block also showed up while recording: approving a listing that asks for 24 months of advance was refused, as intended.
+- Not checked: playback in Safari or Firefox, or with a screen reader. Manual QA is still pending (BL-003).

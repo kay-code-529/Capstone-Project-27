@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { apiUser, failure, listOf, renderAt, stubApi } from '../../../tests/stubApi.jsx';
 import HandoverPage from './HandoverPage.jsx';
 import RenterDashboardPage from './RenterDashboardPage.jsx';
-import ReportPage from './ReportPage.jsx';
+import ReportPage, { LandlordCasesPage } from './ReportPage.jsx';
 import RequestsPage from './RequestsPage.jsx';
 
 const HOME = {
@@ -153,12 +153,38 @@ describe('reports', () => {
     await userEvent.type(screen.getByLabelText(/what happened\?/i), 'The meter does not match.');
     await userEvent.click(screen.getByRole('button', { name: /submit report/i }));
 
-    expect(await screen.findByText(/your report has been saved for review/i)).toBeInTheDocument();
+    expect(await screen.findByText(/your case has been saved for review/i)).toBeInTheDocument();
     expect((await screen.findAllByText(/RS-CASE-9/)).length).toBeGreaterThan(0);
     expect(calls.find((call) => call.method === 'POST').body).toMatchObject({
       propertyId: 'p-1',
       description: 'The meter does not match.',
       contactEmail: 'renter@example.com',
+    });
+  });
+});
+
+describe('landlord cases', () => {
+  test('a landlord can open a dispute about their own listing and sees the outcome', async () => {
+    const calls = stubApi(apiUser('landlord'), {
+      'GET /api/properties/mine': listOf([{ id: 'p-7', title: 'My Flat' }]),
+      'GET /api/reports': listOf([{ id: 'r-2', caseRef: 'RS-CASE-2', issueType: 'Dispute about tenancy terms', status: 'resolved', adminNote: 'Both sides agreed the terms.' }]),
+      'POST /api/reports': (body) => ({ status: 201, payload: { report: { id: 'r-3', caseRef: 'RS-CASE-3', status: 'awaiting_review', ...body } } }),
+    });
+    renderAt('/landlord/cases', '/landlord/cases', <LandlordCasesPage />);
+
+    expect(await screen.findByText(/Both sides agreed the terms/)).toBeInTheDocument();
+    const issue = screen.getByLabelText(/issue type/i);
+    expect(within(issue).queryByRole('option', { name: 'Duplicate listing' })).not.toBeInTheDocument();
+    await screen.findByRole('option', { name: 'My Flat' });
+    await userEvent.selectOptions(screen.getByLabelText(/related listing/i), 'p-7');
+    await userEvent.selectOptions(issue, 'Dispute about a deposit or advance');
+    await userEvent.type(screen.getByLabelText(/what happened\?/i), 'The tenant disputes the advance.');
+    await userEvent.click(screen.getByRole('button', { name: /open case/i }));
+
+    expect(await screen.findByText(/your case has been saved for review/i)).toBeInTheDocument();
+    expect(calls.find((call) => call.method === 'POST').body).toMatchObject({
+      propertyId: 'p-7',
+      issueType: 'Dispute about a deposit or advance',
     });
   });
 });

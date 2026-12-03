@@ -1,141 +1,100 @@
-import { useEffect, useState } from 'react';
-import {
-  CalendarCheck,
-  ClipboardCheck,
-  FileSearch,
-  Home,
-  Pause,
-  Play,
-  RotateCcw,
-  Search,
-  ShieldCheck,
-  SkipBack,
-  SkipForward,
-  SlidersHorizontal,
-  TriangleAlert,
-  UserCheck,
-} from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Play, RotateCcw } from 'lucide-react';
 import Button from '../ui/Button.jsx';
+import { WALKTHROUGH_DURATION_SECONDS, WALKTHROUGH_SCENES, WALKTHROUGH_VIDEO } from '../../data/walkthrough.js';
 
-export const SCENE_DURATION_MS = 6000;
+export const SCENES = WALKTHROUGH_SCENES;
 
-export const SCENES = [
-  { title: 'The problem', icon: TriangleAlert, caption: 'Searching for a rental is risky: rental fraud, unverified agents, and duplicate listings can cost renters money before they see a home.' },
-  { title: 'Discover rentals', icon: Home, caption: 'Renters browse verified listings that show their inspection status, landlord checks, and clearly marked audit risks.' },
-  { title: 'Search and filter', icon: SlidersHorizontal, caption: 'Filters narrow the results by area, budget, property type, bedrooms, verification status, and risk level.' },
-  { title: 'Examine a property', icon: Search, caption: 'Each listing shows its photos, rent, requested advance, amenities, and location details.' },
-  { title: 'Understand verification', icon: FileSearch, caption: 'The trust report explains the score, and every deduction has a visible reason.' },
-  { title: 'Review the landlord', icon: UserCheck, caption: 'Renters see whether the landlord ID was checked, along with ratings and tenant feedback.' },
-  { title: 'Request a viewing', icon: CalendarCheck, caption: 'Renters save homes and send a viewing request. RentSafe does not take payments or hold money.' },
-  { title: 'Inspect and verify', icon: ClipboardCheck, caption: 'An inspector completes a five-item checklist, then an admin reviews the result before a listing is verified.' },
-  { title: 'RentSafe Ghana', icon: ShieldCheck, caption: 'RentSafe Ghana. Inspected rentals with a clear record of what was checked.' },
-];
-
-const LAST = SCENES.length - 1;
-
-function usePrefersReducedMotion() {
-  const [reduced, setReduced] = useState(
-    () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
-  );
-
-  useEffect(() => {
-    const query = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    if (!query) return undefined;
-    const update = () => setReduced(query.matches);
-    query.addEventListener('change', update);
-    return () => query.removeEventListener('change', update);
-  }, []);
-
-  return reduced;
+function clock(seconds) {
+  const s = Math.floor(seconds);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+/** Index of the scene playing at `time`. */
+export function sceneAt(time) {
+  let index = 0;
+  SCENES.forEach((scene, i) => { if (time >= scene.start) index = i; });
+  return index;
+}
+
+/**
+ * The product walkthrough: a screen recording of the app with sample data.
+ * It never plays by itself, has no sound, shows English captions by default,
+ * and lists every scene as text so it can be followed without the video.
+ */
 export default function WalkthroughPlayer() {
-  const reduceMotion = usePrefersReducedMotion();
-  const [playRequested, setPlayRequested] = useState(false);
-  const [index, setIndex] = useState(0);
-  const playing = playRequested && !reduceMotion;
+  const video = useRef(null);
+  const [current, setCurrent] = useState(0);
+  const [failed, setFailed] = useState(false);
 
-  useEffect(() => {
-    if (!playing) return undefined;
-    const timer = window.setTimeout(() => {
-      if (index >= LAST) setPlayRequested(false);
-      else setIndex(index + 1);
-    }, SCENE_DURATION_MS);
-    return () => window.clearTimeout(timer);
-  }, [playing, index]);
-
-  const goTo = (next) => setIndex(Math.min(Math.max(next, 0), LAST));
-
-  const togglePlay = () => {
-    if (!playing && index === LAST) setIndex(0);
-    setPlayRequested(!playing);
+  const playFrom = (seconds) => {
+    const element = video.current;
+    if (!element) return;
+    element.currentTime = seconds;
+    element.play?.()?.catch?.(() => {});
+    element.focus();
   };
 
-  const replay = () => {
-    setIndex(0);
-    setPlayRequested(!reduceMotion);
-  };
-
-  const onKeyDown = (event) => {
-    const target = {
-      ArrowRight: index + 1,
-      ArrowLeft: index - 1,
-      Home: 0,
-      End: LAST,
-    }[event.key];
-    if (target === undefined) return;
-    event.preventDefault();
-    goTo(target);
-  };
-
-  const { title, caption, icon: Icon } = SCENES[index];
+  const scene = SCENES[current];
 
   return (
-    <section className="walkthrough-player card" aria-label="RentSafe walkthrough storyboard" onKeyDown={onKeyDown}>
-      <div className="walkthrough-player__screen">
-        <p className="walkthrough-player__label">Illustrated storyboard — not a video</p>
-        <div className="walkthrough-player__scene" key={index}>
-          <Icon className="walkthrough-player__icon" size={56} strokeWidth={1.5} aria-hidden="true" />
-          <h3>{`Scene ${index + 1} — ${title}`}</h3>
+    <section className="walkthrough-player card" aria-labelledby="walkthrough-title">
+      <h3 id="walkthrough-title" className="visually-hidden">RentSafe Ghana walkthrough video</h3>
+      {failed ? (
+        <div className="walkthrough-player__fallback" role="status">
+          <p><strong>The video could not be played in this browser.</strong></p>
+          <p>Every scene is described below, or you can <a href={WALKTHROUGH_VIDEO.webm} download>download the video</a> (WebM).</p>
         </div>
-        <p className="walkthrough-player__count">Scene {index + 1} of {SCENES.length}</p>
-        <div className="walkthrough-player__progress" aria-hidden="true">
-          {SCENES.map((scene, i) => (
-            <span key={scene.title} className={i <= index ? 'is-done' : undefined} />
-          ))}
-        </div>
-      </div>
-
-      <p className="walkthrough-player__caption" aria-live={playing ? 'off' : 'polite'}>
-        <strong>Caption:</strong> {caption}
-      </p>
-
-      <div className="walkthrough-player__controls cluster">
-        {!reduceMotion && (
-          <Button variant="secondary" onClick={togglePlay} aria-label={playing ? 'Pause walkthrough' : 'Play walkthrough'}>
-            {playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
-            {playing ? 'Pause' : 'Play'}
-          </Button>
-        )}
-        <Button variant="ghost" onClick={() => goTo(index - 1)} disabled={index === 0} aria-label="Previous scene">
-          <SkipBack size={16} aria-hidden="true" />
-        </Button>
-        <Button variant="ghost" onClick={() => goTo(index + 1)} disabled={index === LAST} aria-label="Next scene">
-          <SkipForward size={16} aria-hidden="true" />
-        </Button>
-        <Button variant="ghost" onClick={replay}>
-          <RotateCcw size={16} aria-hidden="true" /> Replay
-        </Button>
-      </div>
-      {reduceMotion && (
-        <p className="form-note">Reduced motion is on, so scenes do not advance automatically. Use the previous and next buttons.</p>
+      ) : (
+        <video
+          ref={video}
+          className="walkthrough-player__video"
+          controls
+          preload="metadata"
+          playsInline
+          poster={WALKTHROUGH_VIDEO.poster}
+          aria-describedby="walkthrough-about"
+          onTimeUpdate={(event) => setCurrent(sceneAt(event.currentTarget.currentTime))}
+          onError={() => setFailed(true)}
+        >
+          <source src={WALKTHROUGH_VIDEO.webm} type="video/webm" onError={() => setFailed(true)} />
+          <track kind="captions" src={WALKTHROUGH_VIDEO.captions} srcLang="en" label="English" default />
+        </video>
       )}
 
-      <details className="walkthrough-player__transcript">
-        <summary>Read the transcript</summary>
-        <ol aria-label="Walkthrough transcript">
-          {SCENES.map((scene) => (
-            <li key={scene.title}><strong>{scene.title}.</strong> {scene.caption}</li>
+      <p id="walkthrough-about" className="form-note">
+        A {clock(WALKTHROUGH_DURATION_SECONDS)} screen recording of RentSafe Ghana using sample listings and test accounts.
+        It has no sound; captions are on by default.
+      </p>
+
+      {!failed && (
+        <div className="walkthrough-player__now cluster">
+          <p aria-live="off"><strong>Scene {current + 1} of {SCENES.length}:</strong> {scene.title}</p>
+          <Button variant="ghost" onClick={() => playFrom(0)}>
+            <RotateCcw size={16} aria-hidden="true" /> Replay
+          </Button>
+        </div>
+      )}
+
+      <details className="walkthrough-player__transcript" open={failed || undefined}>
+        <summary>Scenes and transcript</summary>
+        <ol aria-label="Walkthrough scenes">
+          {SCENES.map((item, i) => (
+            <li key={item.title} className={i === current ? 'is-current' : undefined}>
+              <div>
+                <strong>{item.title}.</strong> {item.caption}
+              </div>
+              {!failed && (
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => playFrom(item.start)}
+                  aria-label={`Play from ${item.title}, ${clock(item.start)}`}
+                >
+                  <Play size={14} aria-hidden="true" /> {clock(item.start)}
+                </button>
+              )}
+            </li>
           ))}
         </ol>
       </details>

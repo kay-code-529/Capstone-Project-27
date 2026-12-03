@@ -27,10 +27,21 @@ export default function defineInspection(sequelize, DataTypes) {
         allowNull: false,
         defaultValue: 'scheduled',
       },
-      // Exact five-item checklist from the design spec.
+      // The five on-site checks in shared/inspection.js, keyed by check key.
       items: {
         type: DataTypes.JSON,
         allowNull: false,
+      },
+      // The inspector saw the landlord's Ghana Card in person. The ID number itself is never stored.
+      landlordIdSeen: {
+        type: DataTypes.BOOLEAN,
+        allowNull: false,
+        defaultValue: false,
+      },
+      // [{ mediaId, label }] files the inspector uploaded as evidence.
+      evidence: {
+        type: DataTypes.JSON,
+        allowNull: true,
       },
       notes: {
         type: DataTypes.TEXT,

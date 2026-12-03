@@ -55,14 +55,17 @@ test('fewer than five checks or empty notes block approval without an API call',
   const calls = stubApi(apiUser('inspector'), { 'GET /api/inspections/i-1': { inspection: INSPECTION } });
   renderAt('/inspector/i-1', '/inspector/:id', <InspectionPage />);
 
-  const boxes = await screen.findAllByRole('checkbox');
-  expect(boxes).toHaveLength(5);
+  const all = await screen.findAllByRole('checkbox');
+  // Five on-site checks, then the in-person ID confirmation.
+  expect(all).toHaveLength(6);
+  const boxes = all.slice(0, 5);
+  await userEvent.click(all[5]);
   const approve = screen.getByRole('button', { name: /approve and send to admin/i });
 
   for (const box of boxes.slice(0, 4)) await userEvent.click(box);
   await userEvent.type(screen.getByLabelText(/inspector notes/i), 'Checked on site.');
   await userEvent.click(approve);
-  expect(screen.getByText(/all five checks and inspection notes are required/i)).toBeInTheDocument();
+  expect(screen.getByText(/all five checks, the landlord ID confirmation and inspection notes are required/i)).toBeInTheDocument();
 
   await userEvent.click(boxes[4]);
   await userEvent.clear(screen.getByLabelText(/inspector notes/i));
@@ -84,6 +87,7 @@ test('a complete checklist goes to admin review, not to verified', async () => {
   expect(await screen.findByText(/sent to administrator for final verification/i)).toBeInTheDocument();
   const { body } = calls.find((call) => call.method === 'POST');
   expect(Object.values(body.items)).toEqual([true, true, true, true, true]);
+  expect(body.landlordIdSeen).toBe(true);
   expect(screen.queryByRole('button', { name: /^verify/i })).not.toBeInTheDocument();
 });
 

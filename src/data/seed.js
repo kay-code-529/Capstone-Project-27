@@ -1,9 +1,12 @@
+import { creditFor } from './photoCredits.js';
+
+// The five on-site checks from shared/inspection.js.
 const allChecks = () => ({
   premisesMatchPhotos: true,
-  utilitiesConfirmed: true,
-  landlordIdChecked: true,
-  advanceWithinPolicy: true,
-  noDuplicateListing: true,
+  waterSupply: true,
+  prepaidMeter: true,
+  doorsWindows: true,
+  wallsFixturesKeysAccess: true,
 });
 
 const defaultLandlord = (name, overrides = {}) => ({
@@ -16,11 +19,12 @@ const defaultLandlord = (name, overrides = {}) => ({
   ...overrides,
 });
 
-const media = (label, file) => [
-  file
-    ? { src: `/assets/samples/${file}.jpg`, alt: `Sample photo of ${label}` }
-    : { src: '/assets/property-placeholder.svg', alt: `${label} — no photo supplied` },
-];
+// Real photographs from Wikimedia Commons (see src/data/photoCredits.js). They
+// illustrate the sample listings and are not photos of those properties.
+const media = (label, ...files) =>
+  files.length
+    ? files.map((file) => ({ src: `/assets/photos/${file}.jpg`, alt: `${creditFor(`${file}.jpg`)?.alt ?? 'Photo'} (illustrative photo for a sample listing)` }))
+    : [{ src: '/assets/property-placeholder.svg', alt: `${label} — no photo supplied` }];
 
 function property(overrides) {
   return {
@@ -80,7 +84,7 @@ function createProperties() {
         { label: 'Fitted Kitchen', detail: 'Cabinets & sink installed' },
         { label: 'Private Balcony', detail: 'Upper floor vantage' },
       ],
-      images: media('Modern 2-Bedroom Apartment', 'modern-two-bedroom'),
+      images: media('Modern 2-Bedroom Apartment', 'east-legon-house-pool', 'living-room-tiled', 'bedroom-teal'),
       landlord: defaultLandlord('Kofi Mensah', { idChecked: true, rating: 4.9, reviews: 14 }),
       status: 'verified',
       submittedAt: '2026-11-03',
@@ -103,13 +107,13 @@ function createProperties() {
         { label: 'Water reservoir', detail: 'Poly tank backup' },
         { label: 'Gated access', detail: 'Shared compound' },
       ],
-      images: media('2-Bed Flat, Madina', 'madina-flat'),
+      images: media('2-Bed Flat, Madina', 'storey-building-shops', 'bedroom-double-patterned'),
       landlord: defaultLandlord('Kwame Osei', { idChecked: false, rating: 4.8, reviews: 9 }),
       status: 'changes_requested',
       submittedAt: '2026-11-02',
       duplicateFlag: true,
       inspection: {
-        items: { premisesMatchPhotos: true, utilitiesConfirmed: true, landlordIdChecked: false, advanceWithinPolicy: false, noDuplicateListing: false },
+        items: { premisesMatchPhotos: true, waterSupply: true, prepaidMeter: true, doorsWindows: true, wallsFixturesKeysAccess: false },
         notes: 'The requested advance exceeds the six-month threshold. Identity documentation needs a clearer image.',
         inspectorName: 'RentSafe Field Team',
       },
@@ -126,7 +130,7 @@ function createProperties() {
       advanceMonths: 24,
       description: 'Sample listing with a 24-month advance request, flagged above the six-month advance policy.',
       amenities: [{ label: 'Self meter', detail: 'Prepaid ECG' }],
-      images: media('Modern Studio Apartment, Airport Residential'),
+      images: media('Modern Studio Apartment, Airport Residential', 'dzorwulu-house-street'),
       landlord: defaultLandlord('Listing Agent', { idChecked: false, rating: 0, reviews: 0 }),
       status: 'submitted',
       submittedAt: '2026-11-05',
@@ -142,7 +146,7 @@ function createProperties() {
       advanceMonths: 18,
       description: 'Sample listing with an 18-month advance request and incomplete caretaker credentials.',
       amenities: [{ label: 'Parking', detail: 'Paved compound' }],
-      images: media('3-Bedroom House, Spintex Road'),
+      images: media('3-Bedroom House, Spintex Road', 'hipped-roof-house', 'bedroom-double-mirror'),
       landlord: defaultLandlord('Caretaker Agent', { idChecked: false, rating: 0, reviews: 0 }),
       status: 'submitted',
       submittedAt: '2026-11-04',
@@ -176,7 +180,7 @@ function createProperties() {
       advanceMonths: 6,
       description: 'Sample studio residence with a self-metered ECG connection, inspected on site by the RentSafe field team.',
       amenities: [{ label: 'Self-metered ECG', detail: 'Dedicated prepaid meter' }],
-      images: media('Charity Court Studio Residence', 'charity-court'),
+      images: media('Charity Court Studio Residence', 'clifton-place-apartments', 'living-room-white-sofa', 'bedroom-white-linen'),
       landlord: defaultLandlord('K. Mensah', { rating: 4.9, reviews: 14 }),
       status: 'verified',
       inspectedAt: '2026-11-06',
@@ -194,7 +198,7 @@ function createProperties() {
       advanceMonths: 6,
       description: 'Sample two-room suite with constant GWCL water supply and a completed inspection record.',
       amenities: [{ label: 'Constant GWCL water', detail: 'Municipal supply tested' }],
-      images: media('Zongo Junction Two-Room Suite', 'zongo-junction-suite'),
+      images: media('Zongo Junction Two-Room Suite', 'residential-storey-building', 'living-room-wooden-floor', 'bedroom-orange-walls'),
       landlord: defaultLandlord('A. Osei', { rating: 4.8, reviews: 11 }),
       status: 'verified',
       inspectedAt: '2026-11-06',
@@ -212,7 +216,7 @@ function createProperties() {
       advanceMonths: 6,
       description: 'Sample annex flat with backup generator and a completed compliance review.',
       amenities: [{ label: 'Backup generator', detail: 'Shared building supply' }],
-      images: media('Embassy Gardens Annex Flat', 'embassy-gardens'),
+      images: media('Embassy Gardens Annex Flat', 'villa-garden-pool', 'living-room-suite', 'bedroom-padded-headboard'),
       landlord: defaultLandlord('E. Addo', { rating: 5, reviews: 8 }),
       status: 'verified',
       inspectedAt: '2026-11-06',
@@ -230,7 +234,7 @@ function createProperties() {
       advanceMonths: 6,
       description: 'Sample townhouse with a walled and gated compound, inspected and verified.',
       amenities: [{ label: 'Walled & Gated', detail: 'Security gate' }],
-      images: media('Dzorwulu Green Court', 'dzorwulu-green-court'),
+      images: media('Dzorwulu Green Court', 'dzorwulu-house-wall', 'living-room-grey', 'bedroom-turquoise-throw'),
       landlord: defaultLandlord('S. Ofori', { rating: 4.7, reviews: 12 }),
       status: 'verified',
       inspectedAt: '2026-11-06',
@@ -248,7 +252,7 @@ function createProperties() {
       advanceMonths: 6,
       description: 'Sample serviced suite in Cantonments with a completed verification timeline.',
       amenities: [{ label: 'Serviced suite', detail: 'Fitted kitchen' }],
-      images: media('The Arcadia Cantonments', 'arcadia-cantonments'),
+      images: media('The Arcadia Cantonments', 'north-ridge-apartments', 'bedroom-bright-windows', 'bedroom-grey-set'),
       landlord: defaultLandlord('E. Addo', { rating: 5, reviews: 8 }),
       status: 'verified',
       inspectedAt: '2026-11-06',
@@ -266,7 +270,7 @@ function createProperties() {
       advanceMonths: 6,
       description: 'Sample compound flat with a completed RentSafe inspection record.',
       amenities: [{ label: 'Compound water', detail: 'Shared reservoir' }],
-      images: media('Zongo Junction Compound Flat', 'zongo-compound'),
+      images: media('Zongo Junction Compound Flat', 'residential-flats-building', 'bedroom-blue-wall'),
       landlord: defaultLandlord('F. Quaye', { idChecked: true, rating: 4.6, reviews: 7 }),
       status: 'verified',
       inspectedAt: '2026-11-06',
@@ -284,7 +288,7 @@ function createProperties() {
       advanceMonths: 6,
       description: 'Sample gated compound listing with a medium-risk assessment.',
       amenities: [{ label: 'Gated compound', detail: 'Shared entrance' }],
-      images: media('Spintex Road Gated Compound', 'zongo-compound'),
+      images: media('Spintex Road Gated Compound', 'airport-residential-gated', 'bedroom-shelf-headboard'),
       landlord: defaultLandlord('F. Quaye', { idChecked: true, rating: 4.6, reviews: 7 }),
       status: 'inspection_complete',
       inspectedAt: '2026-11-06',
@@ -324,12 +328,12 @@ function createProperties() {
         { label: 'Water reservoir', detail: 'Poly tank backup' },
         { label: 'Self meter', detail: 'ECG prepaid' },
       ],
-      images: media('Self-Contained Studio near KNUST', 'ayeduase-studio'),
+      images: media('Self-Contained Studio near KNUST', 'single-storey-bungalow', 'bedroom-wood-panel'),
       landlord: defaultLandlord('Akosua Serwaa', { idChecked: true, rating: 4.8, reviews: 16 }),
       status: 'changes_requested',
       submittedAt: '2026-11-02',
       inspection: {
-        items: { premisesMatchPhotos: true, utilitiesConfirmed: true, landlordIdChecked: true, advanceWithinPolicy: true, noDuplicateListing: false },
+        items: { premisesMatchPhotos: true, waterSupply: true, prepaidMeter: true, doorsWindows: false, wallsFixturesKeysAccess: true },
         notes: 'Sublease agreement pending primary landlord written consent.',
         inspectorName: 'RentSafe Field Team',
       },

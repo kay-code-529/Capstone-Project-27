@@ -136,6 +136,7 @@ export function createWorkflowController(service) {
         req.user.id,
         req.params.id,
         req.body?.status,
+        req.body?.note,
       );
       res.status(200).json({ report });
     }),

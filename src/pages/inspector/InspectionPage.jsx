@@ -7,13 +7,11 @@ import Button from '../../components/ui/Button.jsx';
 import QueryState from '../../components/ui/QueryState.jsx';
 import { useCompleteInspection, useInspection, useRequestChanges } from '../../features/inspector/useInspections.js';
 
-const CHECKS = [
-  ['Premises match the photos', 'Physical walkthrough validates fixtures, rooms, and exterior appearance against submitted media.'],
-  ['Utilities confirmed', 'Electricity meter and running water tested on-site and confirmed operational.'],
-  ['Landlord ID checked', 'In-person identity verification confirmed against landlord profile and host documentation.'],
-  ['Advance within the 6-month advance policy', 'Requested advance is within the 6-month advance policy.'],
-  ['No duplicate listing found', 'Verified no competing or conflicting claims or duplicate physical signages for this address.'],
-];
+import { INSPECTION_CHECKS } from '../../../shared/inspection.js';
+import { ADVANCE_LIMIT_MONTHS } from '../../../shared/policy.js';
+
+const EVIDENCE_TYPES = '.png,.jpg,.jpeg,.webp,.pdf';
+const MAX_EVIDENCE = 10;
 
 // A listing sent back for changes reopens here only once the landlord resubmits it.
 const INSPECTABLE = ['submitted', 'resubmitted', 'inspection_scheduled'];
@@ -32,7 +30,9 @@ function Checklist({ inspection }) {
   const { property } = inspection;
   const complete = useCompleteInspection(inspection.id);
   const changes = useRequestChanges(inspection.id);
-  const [items, setItems] = useState(() => Object.fromEntries(CHECKS.map(([label]) => [label, false])));
+  const [items, setItems] = useState(() => Object.fromEntries(INSPECTION_CHECKS.map(({ label }) => [label, false])));
+  const [idSeen, setIdSeen] = useState(false);
+  const [files, setFiles] = useState([]);
   const [notes, setNotes] = useState('');
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
@@ -40,12 +40,12 @@ function Checklist({ inspection }) {
 
   const approve = () => {
     changes.reset();
-    if (checkedCount < CHECKS.length || !notes.trim()) {
-      setError('All five checks and inspection notes are required before approval.');
+    if (checkedCount < INSPECTION_CHECKS.length || !idSeen || !notes.trim()) {
+      setError("All five checks, the landlord ID confirmation and inspection notes are required before approval.");
       return;
     }
     setError('');
-    complete.mutate({ items, notes: notes.trim() });
+    complete.mutate({ items, notes: notes.trim(), landlordIdSeen: true, files });
   };
 
   const requestChanges = () => {
@@ -61,7 +61,7 @@ function Checklist({ inspection }) {
   if (complete.isSuccess) {
     return (
       <Outcome title="Inspection approved">
-        <p>All five checks passed; notes saved.</p>
+        <p>All five checks passed; notes{files.length ? ` and ${files.length} evidence file${files.length > 1 ? 's' : ''}` : ''} saved.</p>
         <p>Sent to administrator for final verification.</p>
       </Outcome>
     );
@@ -75,21 +75,55 @@ function Checklist({ inspection }) {
     );
   }
 
+  const overAdvance = Number(property?.advanceMonths) > ADVANCE_LIMIT_MONTHS;
+  const addFiles = (list) => {
+    const next = [...files, ...Array.from(list ?? [])].slice(0, MAX_EVIDENCE);
+    setFiles(next);
+  };
+
   return (
     <div className="stack">
-      <p>{checkedCount} of 5 checked</p>
+      <p aria-live="polite">{checkedCount} of {INSPECTION_CHECKS.length} on-site checks done</p>
       <dl className="card definition">
-        <dt>Advance requested</dt><dd>{property?.advanceMonths} months</dd>
-        <dt>Duplicate flag</dt><dd>{property?.duplicateFlag ? 'Open' : 'None'}</dd>
+        <dt>Advance requested</dt><dd>{property?.advanceMonths} months{overAdvance ? ` (above the ${ADVANCE_LIMIT_MONTHS}-month policy: this blocks approval)` : ''}</dd>
+        <dt>Duplicate flag</dt><dd>{property?.duplicateFlag ? 'Open (this blocks approval until an admin resolves it)' : 'None'}</dd>
       </dl>
-      <section className="card stack">
-        <h2>Compliance Checklist</h2>
-        {CHECKS.map(([label, detail]) => (
+      <section className="card stack" aria-labelledby="checklist-title">
+        <h2 id="checklist-title">On-site checklist</h2>
+        {INSPECTION_CHECKS.map(({ label, hint }) => (
           <label key={label} className="checkbox">
             <input type="checkbox" checked={items[label]} onChange={(e) => setItems({ ...items, [label]: e.target.checked })} />
-            <span><strong>{label}</strong><br /><span className="form-note">{detail}</span></span>
+            <span><strong>{label}</strong><br /><span className="form-note">{hint}</span></span>
           </label>
         ))}
+      </section>
+
+      <section className="card stack" aria-labelledby="identity-title">
+        <h2 id="identity-title">Landlord identity</h2>
+        <label className="checkbox">
+          <input type="checkbox" checked={idSeen} onChange={(e) => setIdSeen(e.target.checked)} />
+          <span>
+            <strong>I saw the landlord&apos;s Ghana Card in person and the name matches the account</strong>
+            <br />
+            <span className="form-note">Do not photograph or write down the card number. RentSafe only records that it was checked.</span>
+          </span>
+        </label>
+      </section>
+
+      <section className="card stack" aria-labelledby="evidence-title">
+        <h2 id="evidence-title">Evidence (optional)</h2>
+        <p className="form-note">Photos of meters, damage or repairs, or a PDF. Up to {MAX_EVIDENCE} files, 10 MB each. Only inspectors and administrators can open them.</p>
+        <input id="inspection-evidence" type="file" accept={EVIDENCE_TYPES} multiple aria-label="Add evidence files" onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
+        {files.length > 0 && (
+          <ul className="file-list">
+            {files.map((file, i) => (
+              <li key={`${file.name}-${i}`}>
+                <span>{file.name}</span>
+                <button type="button" className="link-button" onClick={() => setFiles(files.filter((_, j) => j !== i))}>Remove</button>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <section className="card stack">
@@ -120,7 +154,18 @@ function InspectionBody({ inspection }) {
   );
   if (!readOnly) return <Checklist inspection={inspection} />;
   if (inspection.status === 'completed') {
-    return <Outcome title="Inspection approved"><p>{inspection.notes}</p></Outcome>;
+    return (
+      <Outcome title="Inspection approved">
+        <p>{inspection.notes}</p>
+        {inspection.evidence?.length > 0 && (
+          <ul className="file-list">
+            {inspection.evidence.map((item) => (
+              <li key={item.mediaId}><a href={item.url} target="_blank" rel="noreferrer">{item.label || 'Evidence file'}</a></li>
+            ))}
+          </ul>
+        )}
+      </Outcome>
+    );
   }
   return (
     <Outcome title="Waiting for the landlord">
@@ -140,7 +185,7 @@ export default function InspectionPage() {
       eyebrow="Inspector / Field check"
       title="Field Verification"
       lead="Record what you saw on site. Your notes stay with the listing record."
-      aside={<SidePanel title="Before you approve" lines={['All five checks and written notes are required.', 'If a check fails, request changes and give the reason.', 'An administrator makes the final decision.']} />}
+      aside={<SidePanel title="Before you approve" lines={['All five on-site checks, the ID confirmation and written notes are required.', 'Advance above the policy limit or an open duplicate flag blocks approval.', 'If a check fails, request changes and give the reason.', 'An administrator makes the final decision.']} />}
     >
       <QueryState query={query} label="this inspection">
         {({ inspection }) => (
