@@ -16,6 +16,7 @@ export default function Reveal({ as: Tag = 'div', children, delay = 0, ...props 
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, amount: 0.2 }}
       transition={{ duration: 0.35, delay }}
+      data-motion-managed=""
       {...props}
     >
       {children}

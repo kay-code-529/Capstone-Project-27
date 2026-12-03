@@ -41,6 +41,19 @@ export function useCinematicMotion(scopeRef) {
             scrollTrigger: { trigger: '[data-story]', start: 'top 75%', once: true },
           });
 
+          // The hero photo drifts slower than the page, and the text lifts away.
+          gsap.to('.hero__photo', {
+            yPercent: 14,
+            ease: 'none',
+            scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: true },
+          });
+          gsap.to('.hero__inner', {
+            y: -40,
+            opacity: 0.35,
+            ease: 'none',
+            scrollTrigger: { trigger: '.hero', start: 'center top', end: 'bottom top', scrub: true },
+          });
+
           return () => {
             gsap.ticker.remove(tick);
             lenis.destroy();

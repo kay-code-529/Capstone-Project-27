@@ -255,3 +255,10 @@ Toolchain: Vite 8.4.0, Vitest 5.1.2 and Rolldown 1.3.4 as declared in `package.j
 - Results on this date: frontend 150 passed; API 120 passed and 1 skipped (no database); production build passed.
 - Checked in headless Chrome on the dev server: a new renter requested a viewing of RS-2894, chose 4 stars and submitted; the summary showed "4.0 from 1 renter rating" and the review showed "Efua O.". This was an automated browser check, not manual QA.
 - The walkthrough was re-recorded (2:04) with the browser-storage notice hidden, and the footer chip was removed, at the PM's request.
+
+## 2026-12-03: scrolling and page animations
+
+- Added across public pages: sections and cards fade up as they scroll into view (staggered), a reading-progress bar, a header shadow once the page scrolls, a back-to-top button, a staggered hero entrance with a slow photo zoom and scroll parallax, card lift and photo zoom on hover, and a small pop on the rating stars.
+- Content is never hidden unless the browser's IntersectionObserver reports it below the fold, so without JavaScript, observer support or motion, everything stays visible. A reduced-motion setting turns all of it off, and print shows everything.
+- Checked in headless Chrome on the dev server at 1366 px and 390 px: on the homepage, How verification works and About, every hidden element was revealed by the time the page was scrolled to the bottom (homepage: 7 of 7 at 1366 px, 8 of 8 at 390 px). With reduced motion emulated, no element was hidden and the progress bar was not rendered. Automated browser check, not manual QA.
+- Frontend tests: 150 passed; production build passed.

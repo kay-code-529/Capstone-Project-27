@@ -2,17 +2,19 @@ import { useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { Menu, UserRound, X } from 'lucide-react';
 import { useAuth } from '../../state/AuthProvider.jsx';
+import { useScrolled } from '../motion/useScrolled.js';
 import Brand from './Brand.jsx';
 import { DASHBOARD_PATH } from './paths.js';
 
 export default function SiteHeader() {
   const { session, signOut, logoutError } = useAuth();
   const [open, setOpen] = useState(false);
+  const scrolled = useScrolled();
   const closeMenu = () => setOpen(false);
   const accountPath = session.signedIn ? DASHBOARD_PATH[session.role] || '/renter' : '/login';
 
   return (
-    <header className="site-header" role="banner">
+    <header className={`site-header${scrolled ? ' site-header--scrolled' : ''}`} role="banner">
       <div className="container site-header__inner">
         <Brand onClick={closeMenu} />
 
