@@ -19,7 +19,7 @@ Copy `.env.example` to `.env` and fill values locally. Never commit `.env`. In d
 
 Until a PostgreSQL database is set up, the app runs in **browser storage mode**, the default:
 
-- The server's own services and validation rules run inside the page (`src/local/`). Tables are saved in `localStorage` under `rentsafe.data.v3`; uploaded files go into IndexedDB, because `localStorage` holds only about 5 MB.
+- The server's own services and validation rules run inside the page (`src/local/`). Tables are saved in `localStorage` under `rentsafe.data.v4`; uploaded files go into IndexedDB, because `localStorage` holds only about 5 MB.
 - Everything stays on that one device and browser profile. Nobody else sees it, and clearing the site's data deletes it.
 - Anyone using that browser profile can read and change the data, so it is not for real identity documents or private files.
 - No email is sent: a password reset shows its link on screen.
@@ -33,7 +33,8 @@ To switch back to the server and PostgreSQL, build with `VITE_DATA_SOURCE=api` (
 ## Photos and the walkthrough video
 
 - Sample listings use real photographs from Wikimedia Commons (CC0, CC BY or CC BY-SA), not AI images or renders. Each photo is credited under the gallery and on `/photo-credits`; they illustrate the sample listings and are not photos of those properties. See `public/assets/README.md`.
-- The home page walkthrough (`public/assets/walkthrough/`) is a 1:54 screen recording (MP4, with a WebM fallback) of this app running on sample data: searching, a listing, the trust report, a viewing request, an inspection and the admin's final decision. It is silent, has English captions (`walkthrough.en.vtt`), never plays by itself, and lists every scene as text. The scene text lives in `src/data/walkthrough.js`. To re-record after a UI change, record the built app again and update each scene's `start` time and the captions.
+- The home page walkthrough (`public/assets/walkthrough/`) is a two-minute screen recording (MP4, with a WebM fallback) of this app running on sample data: searching, a listing and its video tour, the trust report, a viewing request, an inspection and the admin's final decision. It is silent, has English captions (`walkthrough.en.vtt`) and never plays by itself. Its scene text lives in `src/data/walkthrough.js`; re-record it after UI changes and update the captions.
+- Each sample listing with photos has a video tour in `public/assets/tours/`: a short silent slideshow made from that listing's photos, labelled on screen and on the page as made from photos, not filmed footage. Landlords' own uploaded videos replace it for real listings.
 
 ## Current scripts
 

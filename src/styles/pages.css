@@ -180,7 +180,9 @@
 .gallery__main { position: relative; border-radius: 6px; overflow: hidden; background: #f3f5f9; }
 .gallery__main img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; }
 .gallery__main .media-placeholder { aspect-ratio: 16 / 10; border: 0; align-content: center; }
-.gallery__player { display: block; width: 100%; aspect-ratio: 16 / 10; background: #000; }
+.gallery__player { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000; }
+.video-tour { margin: 0; display: grid; gap: 0.5rem; }
+.video-tour figcaption { margin: 0; padding: 0 0.75rem 0.5rem; }
 .gallery__toggle { position: absolute; top: 0.75rem; right: 0.75rem; display: flex; gap: 0.2rem; background: #fff; border-radius: 6px; padding: 0.25rem; box-shadow: 0 1px 4px rgba(0, 21, 47, 0.2); }
 .gallery__toggle button { display: inline-flex; align-items: center; gap: 0.3rem; min-height: 32px; border: 0; border-radius: var(--radius-control); background: transparent; padding: 0.2rem 0.55rem; font-size: 0.78rem; font-weight: 600; cursor: pointer; }
 .gallery__toggle button[aria-pressed='true'] { background: #24292f; color: #fff; }

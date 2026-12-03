@@ -42,7 +42,7 @@ function property(overrides) {
     description: 'Sample listing prepared for RentSafe Ghana.',
     amenities: [],
     images: [],
-    videoTour: { src: null, label: 'Demonstration footage placeholder', isDemo: true },
+    videoTour: { src: null, label: null, isDemo: true },
     landlord: defaultLandlord('Sample Landlord'),
     status: 'submitted',
     submittedAt: '2026-11-03',
@@ -62,6 +62,18 @@ const verifiedInspection = (notes) => ({
   notes,
   inspectorName: 'RentSafe Field Team',
 });
+
+// Each sample listing with real photos has a short tour video made from those
+// photos (public/assets/tours/). It is labelled as made from photos, never as
+// filmed footage.
+export const PHOTO_TOUR_LABEL = "Photo tour made from this listing's photos (not filmed footage)";
+
+function withPhotoTour(listing) {
+  const hasPhotos = listing.images.some((image) => image.src.startsWith('/assets/photos/'));
+  return hasPhotos
+    ? { ...listing, videoTour: { src: `/assets/tours/${listing.id}.mp4`, label: PHOTO_TOUR_LABEL, isDemo: true } }
+    : listing;
+}
 
 function createProperties() {
   return [
@@ -372,7 +384,7 @@ export function createInitialEscrow() {
 
 export function createInitialState() {
   return {
-    properties: createProperties(),
+    properties: createProperties().map(withPhotoTour),
     savedPropertyIds: [],
     viewingRequests: [],
     reports: [],

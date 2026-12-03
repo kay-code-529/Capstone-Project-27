@@ -23,7 +23,7 @@ export const DEMO_SEED_COUNTS = Object.freeze({
   users: 4,
   passwordResetTokens: 0,
   properties: 15,
-  mediaAssets: 33,
+  mediaAssets: 44,
   inspections: 10,
   trustAssessments: 15,
   duplicateFlags: 2,
@@ -139,21 +139,23 @@ export function buildDemoRows() {
       });
     }),
   );
-  const featured = seedProperties.find((property) => property.id === 'RS-2894');
-  mediaAssets.push(
-    stamp({
-      id: demoUuid('media', 'RS-2894:video'),
-      propertyId: propertyId('RS-2894'),
-      uploaderId: userByRole.landlord.id,
-      kind: 'video',
-      storageKey: 'demo/RS-2894/demonstration-footage-placeholder',
-      originalName: featured.videoTour.label,
-      mimeType: null,
-      size: null,
-      checksum: null,
-      altText: featured.videoTour.label,
-    }),
-  );
+  for (const property of seedProperties.filter((item) => item.videoTour?.src)) {
+    const originalName = property.videoTour.src.split('/').pop();
+    mediaAssets.push(
+      stamp({
+        id: demoUuid('media', `${property.id}:video`),
+        propertyId: propertyId(property.id),
+        uploaderId: userByRole.landlord.id,
+        kind: 'video',
+        storageKey: `demo/${property.id}/${property.videoTour.src.replace('/assets/', '')}`,
+        originalName,
+        mimeType: 'video/mp4',
+        size: null,
+        checksum: null,
+        altText: property.videoTour.label,
+      }),
+    );
+  }
 
   const flagged = seedProperties.filter((property) => property.duplicateFlag);
   const duplicateFlags = flagged.map((property, index) =>
@@ -262,7 +264,7 @@ export function buildDemoRows() {
       action: 'SAMPLE_DEMO_REVIEW',
       entityType: 'Property',
       entityId: propertyId('RS-2894'),
-      reason: featured.review.note,
+      reason: seedProperties.find((property) => property.id === 'RS-2894').review.note,
     }),
   ];
 

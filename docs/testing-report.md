@@ -240,3 +240,10 @@ Toolchain: Vite 8.4.0, Vitest 5.1.2 and Rolldown 1.3.4 as declared in `package.j
 - The video now sits beside the section text and scene list from 960 px up; on narrow screens the heading comes first, then the video, then the scenes.
 - Headless Chrome on the dev server at 1366×820 and 390×844: the browser picked the MP4, and a mouse click on the video started playback at both sizes.
 - Still not checked in Safari or Firefox (BL-003).
+
+### Follow-up: photo tours and a simpler walkthrough section
+
+- The walkthrough section is now the text beside the video; the scene list and transcript were removed at the PM's request. Captions are still on by default.
+- 12 photo tours (`public/assets/tours/`, 14 MB in total) are seeded as each sample listing's video. In headless Chrome on the dev server and on `vite preview`, the Video tour tab loads the MP4 (duration 16.4 s for RS-1004) and a mouse click plays it.
+- The walkthrough was re-recorded (2:05) so it shows the fixed location line and a listing's video tour playing. The recorder now fails if the tour does not play: the first attempt showed Chrome pausing a muted video that started off screen.
+- Browser storage key moved to `rentsafe.data.v4` so browsers reseed with the tours.

@@ -1,10 +1,17 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
-import WalkthroughPlayer, { SCENES, sceneAt } from './WalkthroughPlayer.jsx';
+import WalkthroughPlayer, { SCENES } from './WalkthroughPlayer.jsx';
 import PropertyVideoTour from './PropertyVideoTour.jsx';
 import AreaMap from './AreaMap.jsx';
 
 describe('media components', () => {
+  test('a sample photo tour plays and says it is made from photos, not filmed', () => {
+    const { container } = render(<PropertyVideoTour property={{ id: 'RS-1', title: 'Demo', images: [{ src: '/assets/photos/a.jpg' }], media: [{ kind: 'video', url: '/assets/tours/RS-1.mp4', mimeType: 'video/mp4' }] }} />);
+    expect(container.querySelector('source')).toHaveAttribute('src', '/assets/tours/RS-1.mp4');
+    expect(container.querySelector('video')).toHaveAttribute('poster', '/assets/photos/a.jpg');
+    expect(screen.getByText(/made from this sample listing's photos, not filmed footage/i)).toBeInTheDocument();
+  });
+
   test('property video tour says when no footage was supplied', () => {
     render(<PropertyVideoTour property={{ title: 'Demo', media: [{ kind: 'video', url: null }] }} />);
     expect(screen.getByText(/has not supplied a video tour/i)).toBeInTheDocument();
@@ -40,33 +47,27 @@ describe('walkthrough video', () => {
     expect(screen.getByText(/screen recording of RentSafe Ghana using sample listings/i)).toBeInTheDocument();
   });
 
-  test('the scene list sits beside the video and jumps to a scene', () => {
+  test('has no scene list or transcript beside the video', () => {
+    render(<WalkthroughPlayer />);
+    expect(screen.queryByRole('list', { name: /walkthrough scenes/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/read the transcript/i)).not.toBeInTheDocument();
+  });
+
+  test('replay restarts the video', () => {
     const play = vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockResolvedValue();
     const { container } = render(<WalkthroughPlayer />);
-    const list = screen.getByRole('list', { name: /walkthrough scenes/i });
-    expect(within(list).getAllByRole('listitem')).toHaveLength(9);
-    expect(within(screen.getByRole('list', { name: /walkthrough transcript/i })).getAllByRole('listitem')).toHaveLength(9);
-    fireEvent.click(screen.getByRole('button', { name: /play from request a viewing/i }));
-    expect(container.querySelector('video').currentTime).toBeCloseTo(SCENES[6].start);
+    const video = container.querySelector('video');
+    video.currentTime = 40;
+    fireEvent.click(screen.getByRole('button', { name: /replay/i }));
+    expect(video.currentTime).toBe(0);
     expect(play).toHaveBeenCalled();
     play.mockRestore();
   });
 
-  test('shows the scene that is playing', () => {
-    const { container } = render(<WalkthroughPlayer />);
-    expect(sceneAt(0)).toBe(0);
-    expect(sceneAt(SCENES[7].start + 1)).toBe(7);
-    const video = container.querySelector('video');
-    video.currentTime = SCENES[3].start + 0.5;
-    fireEvent.timeUpdate(video);
-    expect(screen.getByRole('button', { name: /play from examine a property/i }).closest('li')).toHaveAttribute('aria-current', 'step');
-  });
-
-  test('falls back to the transcript and a download link if the video cannot play', () => {
+  test('offers a download link if the video cannot play', () => {
     const { container } = render(<WalkthroughPlayer />);
     fireEvent.error(container.querySelector('video'));
     expect(screen.getByText(/could not be played/i)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /download it as mp4/i })).toHaveAttribute('href', '/assets/walkthrough/walkthrough.mp4');
-    expect(container.querySelector('details')).toHaveAttribute('open');
   });
 });

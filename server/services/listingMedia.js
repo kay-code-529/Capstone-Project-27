@@ -15,8 +15,9 @@ function plain(value) {
 function mediaUrl(row) {
   const key = String(row.storageKey ?? '');
   if (!SEEDED_KEY.test(key)) return `/api/uploads/${row.id}`;
-  // Seeded photos are static sample files; the seeded video has no footage.
-  return row.kind === 'photo' ? key.replace(SEEDED_KEY, '/assets/') : null;
+  // Seeded photos and photo tours are static sample files under /assets/.
+  // An older seeded video row pointed at no file at all.
+  return key.endsWith('placeholder') ? null : key.replace(SEEDED_KEY, '/assets/');
 }
 
 export function toListingMedia(rows = []) {

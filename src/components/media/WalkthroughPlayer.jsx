@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Play, RotateCcw } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import Button from '../ui/Button.jsx';
 import { WALKTHROUGH_DURATION_SECONDS, WALKTHROUGH_SCENES, WALKTHROUGH_VIDEO } from '../../data/walkthrough.js';
 
@@ -10,59 +10,26 @@ function clock(seconds) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-/** Index of the scene playing at `time`. */
-export function sceneAt(time) {
-  let index = 0;
-  SCENES.forEach((scene, i) => { if (time >= scene.start) index = i; });
-  return index;
-}
-
 /**
  * The product walkthrough: a screen recording of the app with sample data.
- * The video sits beside the section text and a list of its scenes; on narrow
- * screens they stack. It never plays by itself, has no sound, shows English
- * captions by default, and every scene is also written out as text.
+ * The video sits beside the section text; on narrow screens the text comes
+ * first. It never plays by itself, has no sound, and shows English captions
+ * by default, so everything it shows is also available as text.
  */
 export default function WalkthroughPlayer({ children }) {
   const video = useRef(null);
-  const [current, setCurrent] = useState(0);
   const [failed, setFailed] = useState(false);
 
-  const playFrom = (seconds) => {
+  const replay = () => {
     const element = video.current;
     if (!element) return;
-    element.currentTime = seconds;
+    element.currentTime = 0;
     element.play?.()?.catch?.(() => {});
   };
 
   return (
-    <section className="walkthrough-player" aria-labelledby="walkthrough-title">
+    <section className="walkthrough-player" aria-label="RentSafe Ghana walkthrough video">
       {children && <div className="walkthrough-player__intro">{children}</div>}
-      <div className="walkthrough-player__side">
-        <h3 id="walkthrough-title" className="walkthrough-player__scenes-title">Scenes</h3>
-        <ol className="walkthrough-player__scenes" aria-label="Walkthrough scenes">
-          {SCENES.map((item, i) => (
-            <li key={item.title} className={i === current ? 'is-current' : undefined} aria-current={i === current ? 'step' : undefined}>
-              {failed ? (
-                <span className="walkthrough-player__scene">
-                  <span className="walkthrough-player__time">{clock(item.start)}</span>
-                  <strong>{item.title}</strong>
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  className="walkthrough-player__scene"
-                  onClick={() => playFrom(item.start)}
-                  aria-label={`Play from ${item.title}, ${clock(item.start)}`}
-                >
-                  <span className="walkthrough-player__time"><Play size={12} aria-hidden="true" /> {clock(item.start)}</span>
-                  <strong>{item.title}</strong>
-                </button>
-              )}
-            </li>
-          ))}
-        </ol>
-      </div>
 
       <div className="walkthrough-player__main">
         {failed ? (
@@ -70,7 +37,7 @@ export default function WalkthroughPlayer({ children }) {
             <p><strong>The video could not be played in this browser.</strong></p>
             <p>
               You can <a href={WALKTHROUGH_VIDEO.mp4} download>download it as MP4</a> or{' '}
-              <a href={WALKTHROUGH_VIDEO.webm} download>WebM</a>, or read every scene in the transcript below.
+              <a href={WALKTHROUGH_VIDEO.webm} download>WebM</a>.
             </p>
           </div>
         ) : (
@@ -82,7 +49,6 @@ export default function WalkthroughPlayer({ children }) {
             playsInline
             poster={WALKTHROUGH_VIDEO.poster}
             aria-describedby="walkthrough-about"
-            onTimeUpdate={(event) => setCurrent(sceneAt(event.currentTarget.currentTime))}
             onError={() => setFailed(true)}
           >
             {/* MP4 (H.264) plays in every current browser; WebM is the fallback. */}
@@ -98,20 +64,11 @@ export default function WalkthroughPlayer({ children }) {
             No sound; captions are on by default.
           </p>
           {!failed && (
-            <Button variant="ghost" size="sm" onClick={() => playFrom(0)}>
+            <Button variant="ghost" size="sm" onClick={replay}>
               <RotateCcw size={16} aria-hidden="true" /> Replay
             </Button>
           )}
         </div>
-
-        <details className="walkthrough-player__transcript" open={failed || undefined}>
-          <summary>Read the transcript</summary>
-          <ol aria-label="Walkthrough transcript">
-            {SCENES.map((item) => (
-              <li key={item.title}><strong>{item.title}.</strong> {item.caption}</li>
-            ))}
-          </ol>
-        </details>
       </div>
     </section>
   );

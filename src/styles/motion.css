@@ -1,33 +1,19 @@
-/* Walkthrough: video beside the section text and scene list. On narrow
-   screens: heading, then the video, then the scenes. */
-.walkthrough-player { display: grid; gap: 1.25rem; align-items: start; grid-template-areas: 'intro' 'main' 'side'; }
-.walkthrough-player__intro { grid-area: intro; display: grid; gap: 0.75rem; }
-.walkthrough-player__main { grid-area: main; }
-.walkthrough-player__side { grid-area: side; display: grid; gap: 0.75rem; align-content: start; }
+/* Walkthrough: video beside the section text; text first on narrow screens. */
+.walkthrough-player { display: grid; gap: 1.25rem; align-items: center; }
 @media (min-width: 960px) {
-  .walkthrough-player { grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr); grid-template-rows: auto 1fr; grid-template-areas: 'intro main' 'side main'; column-gap: clamp(1.5rem, 3vw, 2.5rem); row-gap: 0.5rem; }
+  .walkthrough-player { grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr); column-gap: clamp(1.5rem, 3vw, 2.5rem); }
 }
+.walkthrough-player__intro { display: grid; gap: 0.75rem; }
 .walkthrough-player__intro h2 { font-size: clamp(1.4rem, 3vw, 1.75rem); margin: 0; }
 .walkthrough-player__intro .section-kicker { margin: 0; }
 .walkthrough-player__more { display: inline-flex; align-items: center; gap: 0.3rem; width: fit-content; color: var(--accent); font-size: 0.9rem; font-weight: 600; text-decoration: none; }
 .walkthrough-player__more:hover { text-decoration: underline; }
-.walkthrough-player__scenes-title { margin: 0.75rem 0 0; font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-secondary); }
-.walkthrough-player__scenes { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; border-left: 2px solid var(--border); }
-.walkthrough-player__scene { display: flex; align-items: baseline; gap: 0.75rem; width: 100%; min-height: 40px; padding: 0.45rem 0.75rem; border: 0; background: transparent; color: var(--text-secondary); font: inherit; font-size: 0.92rem; text-align: left; cursor: pointer; border-radius: 0 6px 6px 0; margin-left: -2px; border-left: 2px solid transparent; }
-.walkthrough-player__scene strong { font-weight: 600; }
-button.walkthrough-player__scene:hover { background: #f1f5fb; color: var(--navy); }
-.walkthrough-player__scene:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 1px; }
-.walkthrough-player__scenes .is-current .walkthrough-player__scene { color: var(--navy); background: #eaf1fb; border-left-color: var(--navy); }
-.walkthrough-player__time { display: inline-flex; align-items: center; gap: 0.25rem; min-width: 3.4rem; font-variant-numeric: tabular-nums; font-size: 0.8rem; color: var(--text-secondary); }
 .walkthrough-player__main { display: grid; gap: 0.75rem; min-width: 0; }
 .walkthrough-player__video { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--radius-card); background: var(--navy); box-shadow: 0 18px 40px rgba(0, 21, 47, 0.18); }
 .walkthrough-player__video:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
 .walkthrough-player__fallback { border-radius: var(--radius-card); background: #f7f9ff; border: 1px dashed #b8c7dc; padding: 1.25rem; }
 .walkthrough-player__now { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem 1rem; }
 .walkthrough-player__now p { margin: 0; }
-.walkthrough-player__transcript summary { cursor: pointer; font-weight: 600; padding-block: 0.4rem; }
-.walkthrough-player__transcript ol { display: grid; gap: 0.5rem; padding-left: 1.25rem; }
-.walkthrough-player__transcript li { color: var(--text-secondary); }
 
 .media-placeholder {
   min-height: 180px;

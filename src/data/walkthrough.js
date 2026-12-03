@@ -4,53 +4,53 @@
 // `start` is where the scene begins in the video, in seconds.
 export const WALKTHROUGH_SCENES = [
   {
-    start: 3.3,
+    start: 4.1,
     title: 'The problem',
     caption: 'Finding a rental can be risky. Fake listings, unverified agents and duplicate adverts can cost renters money before they see a home.',
   },
   {
-    start: 11.5,
+    start: 12.3,
     title: 'Discover rentals',
     caption: 'Renters browse listings. Each card shows whether the home was inspected and how much advance the landlord asks for.',
   },
   {
-    start: 18.1,
+    start: 18.9,
     title: 'Search and filter',
     caption: 'Filters narrow the results by area, price, property type, bedrooms, verification status and risk level.',
   },
   {
-    start: 28.3,
+    start: 29,
     title: 'Examine a property',
-    caption: 'A listing shows its photos, also in full screen, with the rent, the advance requested and the amenities. The map shows the neighbourhood, not the exact address.',
+    caption: 'A listing shows its photos, also in full screen, and a video tour, with the rent, the advance requested and the amenities. The map shows the neighbourhood, not the exact address.',
   },
   {
-    start: 45.4,
+    start: 55.3,
     title: 'Understand verification',
     caption: 'The trust report explains the score, and every deduction has a visible reason. The score is not a guarantee of safety.',
   },
   {
-    start: 51.4,
+    start: 61.3,
     title: 'Review the landlord',
     caption: "Renters see whether an inspector checked the landlord's identity in person, with ratings and tenant feedback.",
   },
   {
-    start: 57.5,
+    start: 68.3,
     title: 'Request a viewing',
     caption: 'A signed-in renter sends a viewing request with a preferred date and a message. RentSafe does not take payments or hold money.',
   },
   {
-    start: 71.3,
+    start: 81.9,
     title: 'Inspect and verify',
     caption: "An inspector ticks the five on-site checks, confirms the landlord's Ghana Card in person and writes notes. An administrator then makes the final decision.",
   },
   {
-    start: 108.7,
+    start: 119.3,
     title: 'RentSafe Ghana',
     caption: 'RentSafe Ghana: inspected rentals with a clear record of what was checked. This recording uses sample data.',
   },
 ];
 
-export const WALKTHROUGH_DURATION_SECONDS = 114;
+export const WALKTHROUGH_DURATION_SECONDS = 125;
 
 export const WALKTHROUGH_VIDEO = {
   mp4: '/assets/walkthrough/walkthrough.mp4',
