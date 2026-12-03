@@ -833,3 +833,68 @@ describe('listing integrity', () => {
     expect(propertyRepository.updates).toEqual([]);
   });
 });
+
+describe('listing star ratings', () => {
+  function ratingApp() {
+    const calls = [];
+    const reviewService = {
+      async getOwnReview(userId, propertyId) {
+        calls.push(['mine', userId, propertyId]);
+        return { eligible: true, review: null };
+      },
+      async submitReview(userId, propertyId, input) {
+        calls.push(['submit', userId, propertyId, input]);
+        return { review: { id: 'review-new', rating: input.rating, body: input.body }, created: true };
+      },
+    };
+    const base = setup();
+    const app = createApp({
+      authService: base.authService,
+      propertyService: base.propertyService,
+      reviewService,
+      sessionStore: new session.MemoryStore(),
+    });
+    return { app, calls };
+  }
+
+  it('reports the average of rated reviews on the public detail', async () => {
+    const { app } = setup();
+    const response = await request(app).get('/api/properties/prop-2');
+
+    expect(response.status).toBe(200);
+    expect(response.body.ratingSummary).toEqual({ average: 4.9, count: 1 });
+    expect(response.body.reviews[0].userId).toBeUndefined();
+  });
+
+  it('lets only a signed-in renter rate, with a 1 to 5 star rating and a comment', async () => {
+    const { app, calls } = ratingApp();
+    const agent = request.agent(app);
+    const token = await csrfToken(agent);
+    const review = { rating: 5, body: 'Exactly like the photos and the meter worked.' };
+
+    const anonymous = await agent.post('/api/properties/prop-1/reviews').set('X-XSRF-TOKEN', token).send(review);
+    expect(anonymous.status).toBe(401);
+
+    await registerUser(agent, token, OWNER_EMAIL, 'landlord', 'K. Mensah');
+    await loginUser(agent, token, OWNER_EMAIL);
+    const landlord = await agent.post('/api/properties/prop-1/reviews').set('X-XSRF-TOKEN', token).send(review);
+    expect(landlord.status).toBe(403);
+    await agent.post('/api/auth/logout').set('X-XSRF-TOKEN', token);
+
+    await registerUser(agent, token, 'renter@example.com', 'renter', 'Ama Mensah');
+    await loginUser(agent, token, 'renter@example.com');
+    for (const bad of [{ ...review, rating: 0 }, { ...review, rating: 4.5 }, { ...review, body: 'short' }]) {
+      const refused = await agent.post('/api/properties/prop-1/reviews').set('X-XSRF-TOKEN', token).send(bad);
+      expect(refused.status).toBe(422);
+    }
+    expect(calls).toEqual([]);
+
+    const accepted = await agent.post('/api/properties/prop-1/reviews').set('X-XSRF-TOKEN', token).send(review);
+    expect(accepted.status).toBe(201);
+    expect(accepted.body.review).toMatchObject({ rating: 5 });
+    const mine = await agent.get('/api/properties/prop-1/reviews/mine');
+    expect(mine.status).toBe(200);
+    expect(mine.body).toEqual({ eligible: true, review: null });
+    expect(calls.map(([kind]) => kind)).toEqual(['submit', 'mine']);
+  });
+});

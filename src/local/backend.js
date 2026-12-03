@@ -12,8 +12,10 @@ import {
   createSavedPropertyServiceFromModels,
 } from '../../server/services/notificationService.js';
 import { createPropertyServiceFromModels } from '../../server/services/propertyService.js';
+import { createReviewServiceFromModels } from '../../server/services/reviewService.js';
 import { createWorkflowServiceFromModels } from '../../server/services/workflowService.js';
 import { createRules as listingCreateRules, listRules, updateRules } from '../../server/validation/propertyRules.js';
+import { reviewRules } from '../../server/validation/reviewRules.js';
 import {
   createRules as viewingCreateRules,
   questionRules,
@@ -76,6 +78,11 @@ function buildRoutes(s) {
     ['GET', '/api/properties/mine/:id', ['landlord'], [], async ({ user, params }) => [200, await s.property.getOwnProperty(user.id, params.id)]],
     ['GET', '/api/properties/:id/trust-report', null, [], async ({ params }) => [200, await s.property.getTrustReport(params.id)]],
     ['GET', '/api/properties/:id/timeline', null, [], async ({ params }) => [200, await s.property.getTimeline(params.id)]],
+    ['GET', '/api/properties/:id/reviews/mine', ['renter'], [], async ({ user, params }) => [200, await s.reviews.getOwnReview(user.id, params.id)]],
+    ['POST', '/api/properties/:id/reviews', ['renter'], reviewRules(), async ({ user, params, body: input }) => {
+      const { review, created } = await s.reviews.submitReview(user.id, params.id, input);
+      return [created ? 201 : 200, { review }];
+    }],
     ['GET', '/api/properties/:id', null, [], async ({ params }) => [200, await s.property.getPropertyDetail(params.id)]],
     ['POST', '/api/properties', ['landlord'], listingCreateRules(), async ({ user, body: input }) => [201, await s.property.createProperty(user.id, input)]],
     ['PATCH', '/api/properties/:id', ['landlord', 'admin'], updateRules(), async ({ user, params, body: input }) => [
@@ -214,6 +221,7 @@ export function createBrowserBackend({ storage = globalThis.localStorage, files 
   const services = {
     auth,
     property: createPropertyServiceFromModels(models),
+    reviews: createReviewServiceFromModels(models),
     workflow: createWorkflowServiceFromModels(models, { sequelize }),
     notifications: createNotificationServiceFromModels(models),
     saved: createSavedPropertyServiceFromModels(models),

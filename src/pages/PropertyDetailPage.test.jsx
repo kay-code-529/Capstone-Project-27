@@ -307,3 +307,63 @@ test('a viewing request can be sent without a message', async () => {
     phone: '0245550187',
   });
 });
+
+test('shows star ratings and asks anonymous visitors to sign in before rating', async () => {
+  detailResponse = () => Promise.resolve(jsonResponse(200, { ...DETAIL, ratingSummary: { average: 4.5, count: 2 } }));
+  renderDetail();
+  await screen.findByRole('heading', { name: 'API Verified Apartment' });
+
+  expect(screen.getByRole('img', { name: '4.5 out of 5 stars' })).toBeInTheDocument();
+  expect(screen.getByText(/from 2 renter ratings/i)).toBeInTheDocument();
+  expect(screen.getByRole('img', { name: '5 out of 5 stars' })).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByTestId('auth-status')).toHaveTextContent('anonymous'));
+  expect(screen.getByRole('link', { name: /sign in as a renter/i })).toBeInTheDocument();
+  expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
+});
+
+test('a renter who has not asked to view the home is told how to become able to rate it', async () => {
+  authUser = { id: 'renter-1', email: 'renter@example.com', fullName: 'Renter', role: 'RENTER', status: 'ACTIVE' };
+  const base = detailResponse;
+  detailResponse = (target) => (target.endsWith('/reviews/mine')
+    ? Promise.resolve(jsonResponse(200, { eligible: false, review: null }))
+    : base(target));
+  renderDetail();
+
+  expect(await screen.findByText(/after you send a viewing request/i)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /submit rating/i })).not.toBeInTheDocument();
+});
+
+test('a renter picks stars, writes a comment and the rating is sent with CSRF', async () => {
+  authUser = { id: 'renter-1', email: 'renter@example.com', fullName: 'Renter', role: 'RENTER', status: 'ACTIVE' };
+  document.cookie = 'XSRF-TOKEN=test-token; path=/';
+  const sent = [];
+  const base = detailResponse;
+  detailResponse = (target) => (target.endsWith('/reviews/mine')
+    ? Promise.resolve(jsonResponse(200, { eligible: true, review: null }))
+    : base(target));
+  fetchMock.mockImplementation((url, options = {}) => {
+    const target = String(url);
+    if (target === '/api/auth/me') return Promise.resolve(jsonResponse(200, { user: authUser }));
+    if (target.endsWith('/reviews') && options.method === 'POST') {
+      sent.push(options);
+      return Promise.resolve(jsonResponse(201, { review: { id: 'r-new', rating: 4 } }));
+    }
+    if (target.startsWith('/api/properties/')) return detailResponse(target);
+    return Promise.reject(new Error(`Unexpected request ${target}`));
+  });
+  renderDetail();
+
+  const submit = await screen.findByRole('button', { name: /submit rating/i });
+  await userEvent.click(submit);
+  expect(screen.getByText(/choose from 1 to 5 stars/i)).toBeInTheDocument();
+  expect(sent).toHaveLength(0);
+
+  await userEvent.click(screen.getByRole('radio', { name: /4 stars, very good/i }));
+  await userEvent.type(screen.getByLabelText(/what did you find/i), 'Meter and water matched the inspection report.');
+  await userEvent.click(submit);
+
+  expect(await screen.findByText(/your rating is now shown on this listing/i)).toBeInTheDocument();
+  expect(sent).toHaveLength(1);
+  expect(JSON.parse(sent[0].body)).toEqual({ rating: 4, body: 'Meter and water matched the inspection report.' });
+  expect(sent[0].headers).toMatchObject({ 'X-XSRF-TOKEN': 'test-token' });
+});

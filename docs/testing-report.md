@@ -247,3 +247,11 @@ Toolchain: Vite 8.4.0, Vitest 5.1.2 and Rolldown 1.3.4 as declared in `package.j
 - 12 photo tours (`public/assets/tours/`, 14 MB in total) are seeded as each sample listing's video. In headless Chrome on the dev server and on `vite preview`, the Video tour tab loads the MP4 (duration 16.4 s for RS-1004) and a mouse click plays it.
 - The walkthrough was re-recorded (2:05) so it shows the fixed location line and a listing's video tour playing. The recorder now fails if the tour does not play: the first attempt showed Chrome pausing a muted video that started off screen.
 - Browser storage key moved to `rentsafe.data.v4` so browsers reseed with the tours.
+
+## 2026-12-03: star ratings for listing feedback
+
+- Renters can rate a listing 1 to 5 stars with a short comment after sending a viewing request for it; one rating per renter per listing, and rating again replaces it. The feedback section shows the average, each review's stars, and labels the seeded quotes as sample quotes. They have no star rating, and none was invented for them.
+- Automated: `server/tests/reviewService.test.js` (4 tests: author label, viewing-request rule, non-public listings and input checks, one review per renter); 2 route tests in `server/tests/properties.test.js` (rating summary on the public detail; renter-only, validation before the service); 1 browser-storage test in `src/local/backend.test.js` (sign-in, viewing request, create, replace, average); 3 page tests in `src/pages/PropertyDetailPage.test.jsx` (display and sign-in prompt, renter without a viewing request, star picker and submit with CSRF).
+- Results on this date: frontend 150 passed; API 120 passed and 1 skipped (no database); production build passed.
+- Checked in headless Chrome on the dev server: a new renter requested a viewing of RS-2894, chose 4 stars and submitted; the summary showed "4.0 from 1 renter rating" and the review showed "Efua O.". This was an automated browser check, not manual QA.
+- The walkthrough was re-recorded (2:04) with the browser-storage notice hidden, and the footer chip was removed, at the PM's request.

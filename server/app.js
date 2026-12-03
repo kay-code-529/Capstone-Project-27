@@ -18,6 +18,7 @@ import { createRenterRoutes } from './routes/renter.js';
 import { createEscrowRoutes } from './routes/escrow.js';
 import { createDefaultAuthService } from './services/authService.js';
 import { createDefaultPropertyService } from './services/propertyService.js';
+import { createDefaultReviewService } from './services/reviewService.js';
 import { createDefaultWorkflowService } from './services/workflowService.js';
 import { createDefaultMediaService } from './services/mediaService.js';
 import {
@@ -72,6 +73,7 @@ export function createApp(options = {}) {
     '/properties',
     createPropertyRoutes({
       propertyService: options.propertyService ?? createDefaultPropertyService(),
+      reviewService: options.reviewService ?? createDefaultReviewService(),
     }),
   );
   api.use('/viewing-requests', createViewingRequestRoutes({ workflowService }));

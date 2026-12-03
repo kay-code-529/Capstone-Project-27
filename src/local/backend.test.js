@@ -238,4 +238,47 @@ describe('browser storage backend', () => {
     const [refused] = await backend.request('POST', '/api/uploads', { body: fake });
     expect(refused).toBe(415);
   });
+
+  it('lets a renter rate a home they asked to view, once, and averages the stars', async () => {
+    const backend = createBrowserBackend({ storage: memoryStorage() });
+    const [, list] = await backend.request('GET', '/api/properties?pageSize=50');
+    const home = list.data.find((item) => item.reference === 'RS-1004') ?? list.data[0];
+    const review = { rating: 4, body: 'Clean rooms and the meter matched the listing.' };
+
+    const [anonymous] = await backend.request('POST', `/api/properties/${home.id}/reviews`, { body: review });
+    expect(anonymous).toBe(401);
+
+    await signUpAndIn(backend);
+    const [early, earlyBody] = await backend.request('POST', `/api/properties/${home.id}/reviews`, { body: review });
+    expect(early).toBe(403);
+    expect(earlyBody.error.code).toBe('VIEWING_REQUIRED');
+    const [, before] = await backend.request('GET', `/api/properties/${home.id}/reviews/mine`);
+    expect(before).toEqual({ eligible: false, review: null });
+
+    const date = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+    const [requested] = await backend.request('POST', '/api/viewing-requests', {
+      body: { propertyId: home.id, preferredDate: date, preferredTime: '10:00', phone: '0245550100' },
+    });
+    expect(requested).toBe(201);
+
+    const [invalid] = await backend.request('POST', `/api/properties/${home.id}/reviews`, { body: { rating: 6, body: 'Too short' } });
+    expect(invalid).toBe(422);
+
+    const [created, createdBody] = await backend.request('POST', `/api/properties/${home.id}/reviews`, { body: review });
+    expect(created).toBe(201);
+    expect(createdBody.review).toMatchObject({ rating: 4, authorLabel: 'Ama M.' });
+
+    const [updated, updatedBody] = await backend.request('POST', `/api/properties/${home.id}/reviews`, {
+      body: { rating: 2, body: 'Water was off twice during the viewing week.' },
+    });
+    expect(updated).toBe(200);
+    expect(updatedBody.review.id).toBe(createdBody.review.id);
+
+    const [, detail] = await backend.request('GET', `/api/properties/${home.id}`);
+    const mine = detail.reviews.filter((item) => item.authorLabel === 'Ama M.');
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toMatchObject({ rating: 2, body: 'Water was off twice during the viewing week.' });
+    expect(mine[0].userId).toBeUndefined();
+    expect(detail.ratingSummary).toEqual({ average: 2, count: 1 });
+  });
 });

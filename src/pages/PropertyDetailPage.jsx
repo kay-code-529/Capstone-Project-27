@@ -8,6 +8,7 @@ import Card from '../components/ui/Card.jsx';
 import ErrorState from '../components/ui/ErrorState.jsx';
 import Skeleton from '../components/ui/Skeleton.jsx';
 import AskLandlordModal from '../components/properties/AskLandlordModal.jsx';
+import PropertyFeedback from '../components/properties/PropertyFeedback.jsx';
 import PropertyGallery from '../components/properties/PropertyGallery.jsx';
 import TrustReport from '../components/properties/TrustReport.jsx';
 import VerificationTimeline from '../components/properties/VerificationTimeline.jsx';
@@ -26,14 +27,6 @@ function normaliseAmenities(value) {
   } catch {
     return [];
   }
-}
-
-function normaliseFeedback(property) {
-  if (Array.isArray(property.feedback) && property.feedback.length > 0) return property.feedback;
-  return (property.reviews ?? []).map((review) => ({
-    author: review.authorLabel || 'Verified tenant',
-    quote: review.body,
-  }));
 }
 
 function initials(name) {
@@ -86,7 +79,6 @@ export default function PropertyDetailPage() {
   const withinPolicy = property.advanceMonths <= 6;
   const landlord = property.landlord || {};
   const amenities = normaliseAmenities(property.amenities);
-  const feedback = normaliseFeedback(property);
   const viewButton = (label) => <Button onClick={() => setModalOpen(true)}>{label}</Button>;
 
   return (
@@ -166,19 +158,7 @@ export default function PropertyDetailPage() {
             )}
           </Card>
 
-          {feedback.length > 0 && (
-            <Card as="section" className="detail-section">
-              <h2>TENANT VERIFICATION FEEDBACK</h2>
-              <ul className="feedback-list">
-                {feedback.map((item, index) => (
-                  <li key={`${item.author}-${index}`}>
-                    <blockquote>“{item.quote}”</blockquote>
-                    <span>— {item.author}, tenant</span>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          )}
+          <PropertyFeedback property={property} />
 
           <AreaMap area={property.area} city={property.city} />
         </div>

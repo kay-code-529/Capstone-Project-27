@@ -264,11 +264,25 @@ function toPublicReviews(rows = []) {
     .map((item) => {
       const record = plain(item) ?? {};
       const projected = {};
-      for (const field of ['id', 'authorLabel', 'rating', 'body', 'status', 'createdAt']) {
+      for (const field of ['id', 'authorLabel', 'rating', 'body', 'status', 'createdAt', 'updatedAt']) {
         if (record[field] !== undefined) projected[field] = record[field];
       }
+      projected.isSample = isSampleId(record.id);
+      // PostgreSQL returns DECIMAL as a string.
+      if (projected.rating !== undefined) {
+        projected.rating = projected.rating === null ? null : Number(projected.rating);
+      }
       return projected;
-    });
+    })
+    .sort((a, b) => String(b.updatedAt ?? b.createdAt ?? '').localeCompare(String(a.updatedAt ?? a.createdAt ?? '')));
+}
+
+/** Average of the published reviews that carry a star rating; unrated quotes are left out. */
+export function summariseRatings(reviews = []) {
+  const ratings = reviews.map((review) => review.rating).filter((rating) => Number.isFinite(rating) && rating > 0);
+  if (ratings.length === 0) return { average: null, count: 0 };
+  const total = ratings.reduce((sum, rating) => sum + rating, 0);
+  return { average: Math.round((total / ratings.length) * 10) / 10, count: ratings.length };
 }
 
 function pickEditable(input = {}) {
@@ -423,10 +437,12 @@ export function createPropertyService({
     const entry = await withReport(row);
     const media = await mediaFor(row.id);
     const reviews = reviewRepository ? await reviewRepository.listByProperty(row.id) : [];
+    const publicReviews = toPublicReviews(reviews);
     return {
       ...toPublicProperty(entry.row, entry.report, media),
       media: toListingMedia(media),
-      reviews: toPublicReviews(reviews),
+      reviews: publicReviews,
+      ratingSummary: summariseRatings(publicReviews),
     };
   }
 
