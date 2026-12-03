@@ -33,7 +33,6 @@ export default function SiteFooter() {
       </div>
       <div className="container site-footer__legal">
         <p>© 2026 RentSafe Ghana. All rights reserved.</p>
-        <p className="site-footer__chip">Verification reduces risk; it is not a guarantee. Inspect before you pay.</p>
       </div>
     </footer>
   );
