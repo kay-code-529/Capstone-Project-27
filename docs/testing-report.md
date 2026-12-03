@@ -212,3 +212,11 @@ The earlier results in this report are historical evidence for the frontend-only
 - Manual cross-browser/device/accessibility QA and final human signoff.
 
 Database-backed suites must be reported as `SKIPPED` when `TEST_DATABASE_URL` is unavailable, never as passed. No manual QA or final approval is claimed.
+
+## 2026-12-03: browser storage mode
+
+- `npm.cmd test -- --run`: 25 files, 151 passed, including `src/local/backend.test.js` (10 tests: sample listings, sign-up and sign-in, data kept after reload, validation and roles, staff sign-up, landlord listing to inspector queue, on-screen reset link, no account enumeration, upload type checks).
+- `npm.cmd run test:api`: 12 files, 112 passed, 1 SKIPPED (no `TEST_DATABASE_URL`).
+- `npm.cmd run build`: exits 0. The browser backend is a separate chunk (365 kB) loaded on first data request. Vite prints "externalized for browser compatibility" warnings for Sequelize while resolving the server-only code paths; that code is not in the output.
+- Headless Chrome against `vite preview`, no server running: storage notice shown, sample listings on browse, staff roles on sign-up, landlord sign-up and sign-in, still signed in after reload, account saved in `localStorage` without the plain password, reset link shown, zero `/api` network requests, zero console errors.
+- Not checked in a real browser: showing an uploaded photo from IndexedDB (only covered by the unit test of the upload itself). Manual QA is still pending.

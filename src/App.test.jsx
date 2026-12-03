@@ -64,8 +64,9 @@ test('a link to a section of a lazy page scrolls to it', async () => {
   delete Element.prototype.scrollIntoView;
 });
 
-test('no source file keeps domain data in browser storage', () => {
-  const sources = import.meta.glob(['./**/*.{js,jsx}', '!./**/*.test.*'], { query: '?raw', import: 'default', eager: true });
+test('only the browser storage backend touches browser storage', () => {
+  // src/local/ is the switchable browser storage mode; pages and hooks never use storage directly.
+  const sources = import.meta.glob(['./**/*.{js,jsx}', '!./**/*.test.*', '!./local/**'], { query: '?raw', import: 'default', eager: true });
   expect(Object.keys(sources).length).toBeGreaterThan(50);
   const offenders = Object.entries(sources).filter(([, text]) => /\b(local|session)Storage\b/.test(text));
   expect(offenders.map(([file]) => file)).toEqual([]);

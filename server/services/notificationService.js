@@ -181,6 +181,26 @@ export function createSavedPropertyService({
   return { saveProperty, unsaveProperty, listSavedProperties };
 }
 
+/** Builds the service from a set of models (Sequelize, or the browser store). */
+export function createNotificationServiceFromModels(models) {
+  return createNotificationService({
+    notificationRepository: {
+      async findAllByUser(userId) {
+        return (
+          models?.Notification.findAll({ where: { userId }, order: [['createdAt', 'DESC']], limit: 50 }) ?? []
+        );
+      },
+      async markRead(userId, id, values) {
+        if (!models) return null;
+        const row = await models.Notification.findOne({ where: { id, userId } });
+        if (!row) return null;
+        await row.update(values);
+        return row;
+      },
+    },
+  });
+}
+
 /** Default Sequelize-backed adapters. No connection is opened at construction. */
 export function createDefaultNotificationService() {
   let cached;
@@ -188,22 +208,7 @@ export function createDefaultNotificationService() {
   async function resolve() {
     if (!cached) {
       const { default: models } = await import('../models/index.js');
-      cached = createNotificationService({
-        notificationRepository: {
-          async findAllByUser(userId) {
-            return (
-              models?.Notification.findAll({ where: { userId }, order: [['createdAt', 'DESC']], limit: 50 }) ?? []
-            );
-          },
-          async markRead(userId, id, values) {
-            if (!models) return null;
-            const row = await models.Notification.findOne({ where: { id, userId } });
-            if (!row) return null;
-            await row.update(values);
-            return row;
-          },
-        },
-      });
+      cached = createNotificationServiceFromModels(models);
     }
     return cached;
   }
@@ -215,53 +220,58 @@ export function createDefaultNotificationService() {
   };
 }
 
+/** Builds the service from a set of models (Sequelize, or the browser store). */
+export function createSavedPropertyServiceFromModels(models) {
+  return createSavedPropertyService({
+    savedPropertyRepository: {
+      async save(userId, propertyId) {
+        if (!models) throw new ApiError(503, 'SAVED_PROPERTIES_UNAVAILABLE', 'Saved home storage is not configured.');
+        const [, created] = await models.SavedProperty.findOrCreate({
+          where: { userId, propertyId },
+          defaults: { userId, propertyId },
+        });
+        return created;
+      },
+      async remove(userId, propertyId) {
+        if (!models) return false;
+        const count = await models.SavedProperty.destroy({ where: { userId, propertyId } });
+        return count > 0;
+      },
+      async list(userId) {
+        return models?.SavedProperty.findAll({ where: { userId } }) ?? [];
+      },
+    },
+    propertyRepository: {
+      async findById(id) {
+        return models?.Property.findByPk(id) ?? null;
+      },
+    },
+    inspectionRepository: {
+      async latest(propertyId) {
+        return (
+          models?.Inspection.findOne({
+            where: { propertyId },
+            order: [['completedAt', 'DESC']],
+          }) ?? null
+        );
+      },
+    },
+    mediaRepository: {
+      async listByProperty(propertyId) {
+        return models?.MediaAsset.findAll({ where: { propertyId } }) ?? [];
+      },
+    },
+    trustService: createTrustService({ TrustAssessment: models?.TrustAssessment }),
+  });
+}
+
 export function createDefaultSavedPropertyService() {
   let cached;
 
   async function resolve() {
     if (!cached) {
       const { default: models } = await import('../models/index.js');
-      cached = createSavedPropertyService({
-        savedPropertyRepository: {
-          async save(userId, propertyId) {
-            if (!models) throw new ApiError(503, 'SAVED_PROPERTIES_UNAVAILABLE', 'Saved home storage is not configured.');
-            const [, created] = await models.SavedProperty.findOrCreate({
-              where: { userId, propertyId },
-              defaults: { userId, propertyId },
-            });
-            return created;
-          },
-          async remove(userId, propertyId) {
-            if (!models) return false;
-            const count = await models.SavedProperty.destroy({ where: { userId, propertyId } });
-            return count > 0;
-          },
-          async list(userId) {
-            return models?.SavedProperty.findAll({ where: { userId } }) ?? [];
-          },
-        },
-        propertyRepository: {
-          async findById(id) {
-            return models?.Property.findByPk(id) ?? null;
-          },
-        },
-        inspectionRepository: {
-          async latest(propertyId) {
-            return (
-              models?.Inspection.findOne({
-                where: { propertyId },
-                order: [['completedAt', 'DESC']],
-              }) ?? null
-            );
-          },
-        },
-        mediaRepository: {
-          async listByProperty(propertyId) {
-            return models?.MediaAsset.findAll({ where: { propertyId } }) ?? [];
-          },
-        },
-        trustService: createTrustService({ TrustAssessment: models?.TrustAssessment }),
-      });
+      cached = createSavedPropertyServiceFromModels(models);
     }
     return cached;
   }

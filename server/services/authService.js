@@ -157,16 +157,22 @@ export function createAuthService({
   };
 }
 
+/** Builds the service from a set of models (Sequelize, or the browser store). */
+export function createAuthServiceFromModels(models, options = {}) {
+  return createAuthService({
+    ...options,
+    User: models?.User,
+    PasswordResetToken: models?.PasswordResetToken,
+  });
+}
+
 export function createDefaultAuthService() {
   let cached;
 
   async function resolve() {
     if (!cached) {
       const { default: models } = await import('../models/index.js');
-      cached = createAuthService({
-        User: models?.User,
-        PasswordResetToken: models?.PasswordResetToken,
-      });
+      cached = createAuthServiceFromModels(models);
     }
     return cached;
   }

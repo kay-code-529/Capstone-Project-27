@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom';
+import StorageNotice from './components/layout/StorageNotice.jsx';
 import { AuthProvider } from './state/AuthProvider.jsx';
 import PublicLayout from './components/layout/PublicLayout.jsx';
 import AppMotionProvider from './components/motion/AppMotionProvider.jsx';
@@ -68,6 +69,7 @@ export default function App() {
     <BrowserRouter>
       <AuthProvider>
         <AppMotionProvider>
+          <StorageNotice />
           <Routes>
             <Route element={<PublicLayout><Outlet /></PublicLayout>}>
               {PUBLIC_ROUTES.map(([path, Page]) => <Route key={path} path={path} element={<Page />} />)}

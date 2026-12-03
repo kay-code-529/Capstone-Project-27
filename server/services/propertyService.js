@@ -564,20 +564,25 @@ export function createPropertyService({
   };
 }
 
+/** Builds the service from a set of models (Sequelize, or the browser store). */
+export function createPropertyServiceFromModels(models) {
+  return createPropertyService({
+    propertyRepository: createModelPropertyRepository(models.Property),
+    trustService: createTrustService({ TrustAssessment: models.TrustAssessment }),
+    inspectionRepository: createModelRelatedRepository(models.Inspection),
+    mediaRepository: createModelRelatedRepository(models.MediaAsset),
+    reviewRepository: createModelRelatedRepository(models.Review),
+    userRepository: { findById: (id) => models.User.findByPk(id) },
+  });
+}
+
 export function createDefaultPropertyService() {
   let cached;
 
   async function resolve() {
     if (!cached) {
       const { default: models } = await import('../models/index.js');
-      cached = createPropertyService({
-        propertyRepository: createModelPropertyRepository(models.Property),
-        trustService: createTrustService({ TrustAssessment: models.TrustAssessment }),
-        inspectionRepository: createModelRelatedRepository(models.Inspection),
-        mediaRepository: createModelRelatedRepository(models.MediaAsset),
-        reviewRepository: createModelRelatedRepository(models.Review),
-        userRepository: { findById: (id) => models.User.findByPk(id) },
-      });
+      cached = createPropertyServiceFromModels(models);
     }
     return cached;
   }

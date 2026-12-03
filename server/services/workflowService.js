@@ -1241,6 +1241,63 @@ export function createWorkflowService({
   };
 }
 
+/** Builds the service from a set of models (Sequelize, or the browser store). */
+export function createWorkflowServiceFromModels(models, { sequelize = null } = {}) {
+  const transactionScope = new AsyncLocalStorage();
+
+  const transaction = (work) =>
+    sequelize
+      ? sequelize.transaction((tx) => transactionScope.run(tx, () => work(tx)))
+      : work();
+
+  const trustRepository = {
+    async latest(propertyId, tx, options) {
+      return models.TrustAssessment.findOne({
+        where: { propertyId },
+        order: [['assessedAt', 'DESC']],
+        ...optionsForTransaction(tx, options),
+      });
+    },
+    async record(values) {
+      return models.TrustAssessment.create(values, {
+        transaction: transactionScope.getStore(),
+      });
+    },
+  };
+
+  return createWorkflowService({
+    propertyRepository: modelRepository(models.Property),
+    viewingRepository: modelRepository(models.ViewingRequest),
+    inspectionRepository: modelRepository(models.Inspection, {
+      async latest(propertyId, tx, options) {
+        return models.Inspection.findOne({
+          where: { propertyId },
+          order: [['completedAt', 'DESC']],
+          ...optionsForTransaction(tx, options),
+        });
+      },
+    }),
+    duplicateRepository: modelRepository(models.DuplicateFlag),
+    reportRepository: modelRepository(models.Report, {
+      async listByProperty(propertyId, tx, options) {
+        return models.Report.findAll({
+          where: { propertyId },
+          ...optionsForTransaction(tx, options),
+        });
+      },
+    }),
+    auditRepository: modelRepository(models.AuditLog, {
+      async record(values, tx, options) {
+        return models.AuditLog.create(values, optionsForTransaction(tx, options));
+      },
+    }),
+    notificationRepository: modelRepository(models.Notification),
+    userRepository: modelRepository(models.User),
+    trustService: createTrustService({ trustRepository }),
+    transaction,
+  });
+}
+
 /** Default Sequelize-backed adapters. No connection is opened during creation. */
 export function createDefaultWorkflowService() {
   let cached;
@@ -1249,60 +1306,7 @@ export function createDefaultWorkflowService() {
     if (!cached) {
       const { default: models } = await import('../models/index.js');
       const { getSequelize } = await import('../config/database.js');
-      const sequelize = getSequelize();
-      const transactionScope = new AsyncLocalStorage();
-
-      const transaction = (work) =>
-        sequelize
-          ? sequelize.transaction((tx) => transactionScope.run(tx, () => work(tx)))
-          : work();
-
-      const trustRepository = {
-        async latest(propertyId, tx, options) {
-          return models.TrustAssessment.findOne({
-            where: { propertyId },
-            order: [['assessedAt', 'DESC']],
-            ...optionsForTransaction(tx, options),
-          });
-        },
-        async record(values) {
-          return models.TrustAssessment.create(values, {
-            transaction: transactionScope.getStore(),
-          });
-        },
-      };
-
-      cached = createWorkflowService({
-        propertyRepository: modelRepository(models.Property),
-        viewingRepository: modelRepository(models.ViewingRequest),
-        inspectionRepository: modelRepository(models.Inspection, {
-          async latest(propertyId, tx, options) {
-            return models.Inspection.findOne({
-              where: { propertyId },
-              order: [['completedAt', 'DESC']],
-              ...optionsForTransaction(tx, options),
-            });
-          },
-        }),
-        duplicateRepository: modelRepository(models.DuplicateFlag),
-        reportRepository: modelRepository(models.Report, {
-          async listByProperty(propertyId, tx, options) {
-            return models.Report.findAll({
-              where: { propertyId },
-              ...optionsForTransaction(tx, options),
-            });
-          },
-        }),
-        auditRepository: modelRepository(models.AuditLog, {
-          async record(values, tx, options) {
-            return models.AuditLog.create(values, optionsForTransaction(tx, options));
-          },
-        }),
-        notificationRepository: modelRepository(models.Notification),
-        userRepository: modelRepository(models.User),
-        trustService: createTrustService({ trustRepository }),
-        transaction,
-      });
+      cached = createWorkflowServiceFromModels(models, { sequelize: getSequelize() });
     }
     return cached;
   }

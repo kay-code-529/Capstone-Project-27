@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import VerificationStory from '../components/marketing/VerificationStory.jsx';
+import { USES_BROWSER_STORAGE } from '../local/mode.js';
 
 const DEDUCTIONS = [
   ['More than six months of advance rent requested', 30],
@@ -61,6 +62,19 @@ export function SupportPage() {
       </ul>
       <h2>Account problems</h2>
       <p>If you cannot sign in, <Link to="/forgot-password">reset your password</Link>.</p>
+      {USES_BROWSER_STORAGE && (
+        <>
+          <h2 id="browser-storage">Saved in this browser only</h2>
+          <ul>
+            <li>Accounts, listings, requests, reports and uploaded files are kept in this browser&apos;s storage on this device.</li>
+            <li>Nobody else sees them. A landlord&apos;s listing here never reaches renters on another phone or computer.</li>
+            <li>Clearing this site&apos;s data in your browser deletes everything, and it cannot be recovered.</li>
+            <li>Anyone using this browser profile can read and change the stored data. Do not enter real identity numbers or private documents.</li>
+            <li>Email cannot be sent from here, so a password reset shows its link on screen.</li>
+            <li>Inspector and administrator accounts can be created on the sign-up page.</li>
+          </ul>
+        </>
+      )}
     </div>
   );
 }
@@ -81,6 +95,9 @@ export function TermsPage() {
         <li>Photos of a verified listing are public. Identity documents, inspection evidence and report evidence are not.</li>
         <li>Administrators see reports and moderation records.</li>
       </ul>
+      {USES_BROWSER_STORAGE && (
+        <p><strong>Right now RentSafe stores everything in this browser only.</strong> See the <Link to="/support#browser-storage">help desk</Link> for what that means.</p>
+      )}
       <h2>Cookies</h2>
       <p>We use one cookie to keep you signed in and one to protect forms from forged requests. There are no advertising cookies.</p>
       <h2>Using RentSafe</h2>

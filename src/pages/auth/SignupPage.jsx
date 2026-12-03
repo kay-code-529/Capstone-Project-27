@@ -6,6 +6,7 @@ import Button from '../../components/ui/Button.jsx';
 import Field from '../../components/ui/Field.jsx';
 import IconInput from '../../components/ui/IconInput.jsx';
 import { authErrorMessage, authFieldErrors, useAuth } from '../../features/auth/useAuth.js';
+import { USES_BROWSER_STORAGE } from '../../local/mode.js';
 
 export default function SignupPage() {
   const { register } = useAuth();
@@ -24,10 +25,7 @@ export default function SignupPage() {
   const [submitting, setSubmitting] = useState(false);
 
   const set = (key, value) => setValues((current) => ({ ...current, [key]: value }));
-  const apiRole = useMemo(
-    () => (values.accountType === 'Landlord' ? 'LANDLORD' : 'RENTER'),
-    [values.accountType],
-  );
+  const apiRole = useMemo(() => values.accountType.toUpperCase(), [values.accountType]);
 
   const submit = async (event) => {
     event.preventDefault();
@@ -95,6 +93,8 @@ export default function SignupPage() {
             <select id="signup-type" value={values.accountType} onChange={(event) => set('accountType', event.target.value)}>
               <option>Renter</option>
               <option>Landlord</option>
+              {USES_BROWSER_STORAGE && <option>Inspector</option>}
+              {USES_BROWSER_STORAGE && <option>Admin</option>}
             </select>
           </Field>
           <Field label="Full name" htmlFor="signup-name" error={errors.name}>

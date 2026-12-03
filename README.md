@@ -15,6 +15,21 @@ npm.cmd run dev        # Vite + Express together
 
 Copy `.env.example` to `.env` and fill values locally. Never commit `.env`. In development the API works without PostgreSQL: `GET /api/health` reports `database: "unavailable"` until `DATABASE_URL` is configured.
 
+## Where data is kept (currently: this browser)
+
+Until a PostgreSQL database is set up, the app runs in **browser storage mode**, the default:
+
+- The server's own services and validation rules run inside the page (`src/local/`). Tables are saved in `localStorage` under `rentsafe.data.v1`; uploaded files go into IndexedDB, because `localStorage` holds only about 5 MB.
+- Everything stays on that one device and browser profile. Nobody else sees it, and clearing the site's data deletes it.
+- Anyone using that browser profile can read and change the data, so it is not for real identity documents or private files.
+- No email is sent: a password reset shows its link on screen.
+- Sign-up also offers Inspector and Admin, because there is nobody else to create those accounts.
+- A notice at the top of every page says that data is saved in this browser only.
+
+`npm.cmd run dev:web` or `npm.cmd run build` is enough; the Express server is not needed.
+
+To switch back to the server and PostgreSQL, build with `VITE_DATA_SOURCE=api` (for example in `.env`). The page tests always run in API mode.
+
 ## Current scripts
 
 - `npm.cmd run dev` — Vite and Express together (`dev:web` + `dev:api`)
@@ -44,7 +59,7 @@ Copy `.env.example` to `.env` and fill values locally. Never commit `.env`. In d
 
 - Frontend-first experience: premium UI, responsive design, accessible interactions and purposeful motion.
 - Server-enforced auth/RBAC: client route guards are not security boundaries.
-- PostgreSQL persistence: no cross-user demo `localStorage`.
+- PostgreSQL persistence in API mode. Browser storage mode (above) is a stopgap until a database exists; only `src/local/` touches browser storage.
 - Handover remains a labelled simulation; sample listings stay labelled.
 - No deployment, push, PR, purchase, or production data change without explicit PM approval.
 

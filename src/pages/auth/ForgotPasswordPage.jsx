@@ -5,11 +5,13 @@ import Button from '../../components/ui/Button.jsx';
 import Field from '../../components/ui/Field.jsx';
 import IconInput from '../../components/ui/IconInput.jsx';
 import { authErrorMessage, authFieldErrors, useAuth } from '../../features/auth/useAuth.js';
+import { USES_BROWSER_STORAGE } from '../../local/mode.js';
 
 export default function ForgotPasswordPage() {
   const { requestReset } = useAuth();
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
+  const [resetPath, setResetPath] = useState(null);
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -21,7 +23,8 @@ export default function ForgotPasswordPage() {
     setFormError('');
 
     try {
-      await requestReset(email);
+      const result = await requestReset(email);
+      setResetPath(result?.resetPath ?? null);
       setSent(true);
     } catch (error) {
       const fieldErrors = authFieldErrors(error);
@@ -31,6 +34,27 @@ export default function ForgotPasswordPage() {
       setSubmitting(false);
     }
   };
+
+  if (sent && USES_BROWSER_STORAGE) {
+    return (
+      <div className="section auth-page auth-page--narrow">
+        <div className="auth-card stack" role="status">
+          <p className="eyebrow">Saved in this browser only</p>
+          <h1>Reset your password here</h1>
+          <p>Email cannot be sent while RentSafe stores data in this browser, so the reset link is shown on screen instead.</p>
+          {resetPath ? (
+            <p className="form-note">This link works once and expires in one hour.</p>
+          ) : (
+            <p>No account in this browser uses {email}. Check the address, or create an account.</p>
+          )}
+          <div className="cluster">
+            {resetPath && <Link className="btn btn--primary" to={resetPath}>Choose a new password</Link>}
+            <Link className="btn btn--secondary" to="/login">Back to log in</Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (sent) {
     return (

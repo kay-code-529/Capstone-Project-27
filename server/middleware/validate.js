@@ -49,8 +49,20 @@ function emailField() {
     .withMessage('Email must be a valid address.');
 }
 
-const RULE_SETS = {
-  register: [
+function roleRule(roles) {
+  return body('role')
+    .isString()
+    .withMessage('Role is required.')
+    .bail()
+    .trim()
+    .toLowerCase()
+    .isIn(roles)
+    .withMessage(`Role must be ${roles.map((role) => role.toUpperCase()).join(' or ')}.`);
+}
+
+/** Sign-up rules for the given roles. The API offers renter and landlord only. */
+export function registerRules(roles = ['renter', 'landlord']) {
+  return [
     body('fullName')
       .isString()
       .withMessage('Full name is required.')
@@ -68,15 +80,12 @@ const RULE_SETS = {
       .withMessage('Phone must be a complete Ghana number.'),
     ...strongPassword(),
     matchingConfirmation(),
-    body('role')
-      .isString()
-      .withMessage('Role is required.')
-      .bail()
-      .trim()
-      .toLowerCase()
-      .isIn(['renter', 'landlord'])
-      .withMessage('Role must be RENTER or LANDLORD.'),
-  ],
+    roleRule(roles),
+  ];
+}
+
+const RULE_SETS = {
+  register: registerRules(),
   login: [
     emailField(),
     body('password').isString().withMessage('Password is required.'),

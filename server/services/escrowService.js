@@ -294,6 +294,63 @@ export function createEscrowService({
   return { createEscrowSimulation, listSimulations, getSimulation, updateWalkthrough, confirmHandover };
 }
 
+/** Builds the service from a set of models (Sequelize, or the browser store). */
+export function createEscrowServiceFromModels(models, { sequelize = null } = {}) {
+  const transactionScope = new AsyncLocalStorage();
+  const transaction = (work) =>
+    sequelize
+      ? sequelize.transaction((tx) => transactionScope.run(tx, () => work(tx)))
+      : work();
+
+  return createEscrowService({
+    propertyRepository: {
+      async findById(id) {
+        return models?.Property.findByPk(id) ?? null;
+      },
+    },
+    escrowRepository: {
+      async claim(values, tx) {
+        if (!models) throw new ApiError(503, 'ESCROW_UNAVAILABLE', 'Escrow storage is not configured.');
+        // Mirror Sequelize v6 findOrCreate: exception/returning wrap the
+        // INSERT in a savepoint so a unique-key conflict does not abort
+        // the outer transaction before the replay lookup runs.
+        return models.EscrowSimulation.create(values, {
+          ...optionsForTransaction(tx),
+          exception: true,
+          returning: true,
+        });
+      },
+      async findByIdempotencyKey(key, tx) {
+        return (
+          models?.EscrowSimulation.findOne({
+            where: { idempotencyKey: key },
+            ...optionsForTransaction(tx),
+          }) ?? null
+        );
+      },
+      async findById(id) {
+        return models?.EscrowSimulation.findByPk(id) ?? null;
+      },
+      async listByRenter(renterId) {
+        return (
+          models?.EscrowSimulation.findAll({
+            where: { renterId },
+            order: [['createdAt', 'DESC']],
+          }) ?? []
+        );
+      },
+      async update(id, values, tx) {
+        if (!models) return null;
+        const row = await models.EscrowSimulation.findByPk(id, optionsForTransaction(tx));
+        if (!row) return null;
+        await row.update(values, optionsForTransaction(tx));
+        return row;
+      },
+    },
+    transaction,
+  });
+}
+
 /** Default Sequelize-backed adapters. No connection is opened at construction. */
 export function createDefaultEscrowService() {
   let cached;
@@ -302,60 +359,7 @@ export function createDefaultEscrowService() {
     if (!cached) {
       const { default: models } = await import('../models/index.js');
       const sequelizeModule = await import('../config/database.js');
-      const sequelize = sequelizeModule.getSequelize();
-      const transactionScope = new AsyncLocalStorage();
-      const transaction = (work) =>
-        sequelize
-          ? sequelize.transaction((tx) => transactionScope.run(tx, () => work(tx)))
-          : work();
-
-      cached = createEscrowService({
-        propertyRepository: {
-          async findById(id) {
-            return models?.Property.findByPk(id) ?? null;
-          },
-        },
-        escrowRepository: {
-          async claim(values, tx) {
-            if (!models) throw new ApiError(503, 'ESCROW_UNAVAILABLE', 'Escrow storage is not configured.');
-            // Mirror Sequelize v6 findOrCreate: exception/returning wrap the
-            // INSERT in a savepoint so a unique-key conflict does not abort
-            // the outer transaction before the replay lookup runs.
-            return models.EscrowSimulation.create(values, {
-              ...optionsForTransaction(tx),
-              exception: true,
-              returning: true,
-            });
-          },
-          async findByIdempotencyKey(key, tx) {
-            return (
-              models?.EscrowSimulation.findOne({
-                where: { idempotencyKey: key },
-                ...optionsForTransaction(tx),
-              }) ?? null
-            );
-          },
-          async findById(id) {
-            return models?.EscrowSimulation.findByPk(id) ?? null;
-          },
-          async listByRenter(renterId) {
-            return (
-              models?.EscrowSimulation.findAll({
-                where: { renterId },
-                order: [['createdAt', 'DESC']],
-              }) ?? []
-            );
-          },
-          async update(id, values, tx) {
-            if (!models) return null;
-            const row = await models.EscrowSimulation.findByPk(id, optionsForTransaction(tx));
-            if (!row) return null;
-            await row.update(values, optionsForTransaction(tx));
-            return row;
-          },
-        },
-        transaction,
-      });
+      cached = createEscrowServiceFromModels(models, { sequelize: sequelizeModule.getSequelize() });
     }
     return cached;
   }
