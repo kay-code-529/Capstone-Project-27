@@ -1,5 +1,10 @@
 import '@testing-library/jest-dom/vitest';
+import { configure } from '@testing-library/react';
 import { beforeEach, vi } from 'vitest';
+
+// findBy* and waitFor give up after 1 s by default. On a busy machine a page
+// can take longer to fetch and render, which made tests fail at random.
+configure({ asyncUtilTimeout: 3000 });
 
 beforeEach(() => {
   window.localStorage.clear();
