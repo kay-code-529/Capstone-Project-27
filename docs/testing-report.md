@@ -288,3 +288,9 @@ Toolchain: Vite 8.4.0, Vitest 5.1.2 and Rolldown 1.3.4 as declared in `package.j
 - Automated: `src/components/motion/SiteIntro.test.jsx` (3 tests: plays on each load and cleans up; no skip button, ends on a click or Escape; nothing with reduced motion).
 - Checked in headless Chrome on the dev server at 1366×800 and 390×844, with the animations paused at set times to inspect each stage: the full lockup and slogan were centred with no overflow;  with reduced motion emulated it never appeared. Headless Chrome rendered too few frames to judge smoothness, so the live timing still needs a look in a normal browser.
 - Results on this date: frontend 169 passed (29 files); production build passed.
+
+## 2026-12-23: walkthrough re-recorded with the new logo
+
+- The walkthrough (2:52, 12 narrated scenes) was re-recorded so it opens with the site's own intro and shows the new logo throughout. The back-to-top button is hidden in the recording, which fixes the overlap with the "Screen recording · sample data" tag noted earlier. Scene times are updated in `src/data/walkthrough.js`.
+- Checked in headless Chrome on the dev server: the MP4 plays with sound, reports 171.8 s and seeks to 100 s; both files decode 169 s of narration (the last 3 s are the silent end card). The MP4 header duration was corrected again, as before. Automated browser check, not manual QA.
+- File sizes: MP4 36.0 MB, WebM 23.7 MB.
