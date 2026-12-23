@@ -98,8 +98,12 @@
 .site-header { position: sticky; top: 0; z-index: var(--z-header); background: rgba(255, 255, 255, 0.96); border-bottom: 1px solid var(--border); backdrop-filter: blur(8px); }
 .site-header__inner { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 68px; gap: 1rem; }
 .site-header__inner > :last-child { justify-self: end; }
-.brand { display: inline-flex; align-items: center; gap: 0.65rem; font-family: var(--font-display); font-weight: 700; color: var(--navy); text-decoration: none; }
-.brand__mark { color: var(--accent); flex: none; }
+.brand { display: inline-flex; align-items: center; gap: 0.6rem; font-family: var(--font-display); font-weight: 700; color: var(--navy); text-decoration: none; }
+.brand__mark { flex: none; }
+.brand__word { display: grid; line-height: 1; }
+.brand__name { font-size: 1.3rem; letter-spacing: -0.02em; }
+.brand__safe { color: var(--accent); }
+.brand__country { margin-top: 0.2rem; font-family: var(--font-ui); font-size: 0.6rem; font-weight: 600; letter-spacing: 0.32em; text-transform: uppercase; color: var(--text-secondary); }
 .site-nav { display: flex; align-items: center; justify-content: center; gap: 1.5rem; font-size: 0.9rem; font-weight: 500; }
 .site-account { display: flex; align-items: center; gap: 1rem; font-size: 0.9rem; }
 .site-avatar { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--navy); color: #fff; }

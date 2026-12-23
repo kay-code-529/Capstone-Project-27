@@ -280,3 +280,11 @@ Toolchain: Vite 8.4.0, Vitest 5.1.2 and Rolldown 1.3.4 as declared in `package.j
 - Known flaw: the site's back-to-top button appears in the recording's bottom-right corner, under the "Screen recording · sample data" tag.
 - The About page no longer shows the "Pending ownership" section, at the PM's request; `docs/team-roles.md` still records that backend, database and security ownership is unassigned.
 - Results on this date: frontend 166 passed (28 files); production build passed.
+
+## 2026-12-23: new logo and opening intro
+
+- New logo: a shield with a house and a green tick (`src/components/layout/LogoMark.jsx`), with a "Rent**Safe** / GHANA" wordmark in the header, footer and dashboards, and as the tab icon (`public/favicon.svg`). The full name stays available to screen readers.
+- Opening intro (`src/components/motion/SiteIntro.jsx`): the mark draws itself, "RentSafe" forms letter by letter, then "Inspected. Then listed." rises beneath it, and the card lifts away after about 3 seconds. It plays once per browser-tab visit (session storage key `rentsafe.intro.seen`, listed on the Terms page), has a Skip button and closes on Escape, and never plays with reduced motion.
+- Automated: `src/components/motion/SiteIntro.test.jsx` (3 tests: plays once and cleans up, skip by button and Escape, nothing with reduced motion).
+- Checked in headless Chrome on the dev server at 1366×800 and 390×844, with the animations paused at set times to inspect each stage: the full lockup and slogan were centred with no overflow; after a reload the intro did not play again; with reduced motion emulated it never appeared. Headless Chrome rendered too few frames to judge smoothness, so the live timing still needs a look in a normal browser.
+- Results on this date: frontend 169 passed (29 files); production build passed.
