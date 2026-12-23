@@ -13,8 +13,8 @@ function clock(seconds) {
 /**
  * The product walkthrough: a screen recording of the app with sample data.
  * The video sits beside the section text; on narrow screens the text comes
- * first. It never plays by itself, has no sound, and shows English captions
- * by default, so everything it shows is also available as text.
+ * first. It never plays by itself. A voice narrates each scene; English
+ * captions of the same words can be switched on from the player controls.
  */
 export default function WalkthroughPlayer({ children }) {
   const video = useRef(null);
@@ -48,13 +48,13 @@ export default function WalkthroughPlayer({ children }) {
             preload="metadata"
             playsInline
             poster={WALKTHROUGH_VIDEO.poster}
-            aria-label={`RentSafe Ghana walkthrough: a ${clock(WALKTHROUGH_DURATION_SECONDS)} screen recording using sample listings, with captions and no sound`}
+            aria-label={`RentSafe Ghana walkthrough: a ${clock(WALKTHROUGH_DURATION_SECONDS)} screen recording using sample listings, with spoken narration and optional captions`}
             onError={() => setFailed(true)}
           >
             {/* MP4 (H.264) plays in every current browser; WebM is the fallback. */}
             <source src={WALKTHROUGH_VIDEO.mp4} type="video/mp4" />
             <source src={WALKTHROUGH_VIDEO.webm} type="video/webm" onError={() => setFailed(true)} />
-            <track kind="captions" src={WALKTHROUGH_VIDEO.captions} srcLang="en" label="English" default />
+            <track kind="captions" src={WALKTHROUGH_VIDEO.captions} srcLang="en" label="English" />
           </video>
         )}
 

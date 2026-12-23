@@ -94,18 +94,15 @@ test('does not invent biography text for any team member', () => {
   }
 });
 
-test('marks backend, database and security ownership as PM to assign', () => {
+test('shows only the official team, with no pending-ownership section', () => {
   render(
     <MemoryRouter>
       <AboutPage />
     </MemoryRouter>,
   );
 
-  expect(screen.getByText('Backend / Database / Security')).toBeInTheDocument();
-  expect(screen.getByText('PM to assign')).toBeInTheDocument();
-  expect(
-    screen.getByText(/not attributed to an unlisted team member/i),
-  ).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: /backend, database and security/i })).not.toBeInTheDocument();
+  expect(screen.queryByText(/pm to assign/i)).not.toBeInTheDocument();
 });
 
 test('the /about route renders the team page inside the public layout', async () => {

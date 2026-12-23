@@ -271,3 +271,12 @@ Toolchain: Vite 8.4.0, Vitest 5.1.2 and Rolldown 1.3.4 as declared in `package.j
 - Automated: 2 new tests in `src/pages/HomePage.test.jsx` (walk stops and sample label; area panels from verified listings only, linking to Browse by area), `src/components/marketing/HomeWalk.test.jsx` (reduced-motion version), `src/components/motion/useTilt.test.jsx` (2 tests: mouse tilt and reset; no tilt for touch or when the media query fails).
 - Checked in headless Chrome on the dev server at 1366×800 and 390×844, and at 1366×800 with reduced motion emulated: no horizontal overflow and no console errors; the tilt set about 3 degrees under a hovered card; with reduced motion the walk was static and cards did not tilt. Automated browser check, not manual QA.
 - Results on this date: frontend 166 passed (28 files); production build passed. API tests were not re-run (no server change).
+
+## 2026-12-23: narrated walkthrough and About page
+
+- The walkthrough was re-recorded (2:53, 12 scenes) to show the homepage walk, the area accordion and the card tilt, and now has a spoken narration of each scene in the Windows "Zira" voice, made on this machine (no outside service). Captions with the same words are still in the player, now off by default. Scene times are in `src/data/walkthrough.js`.
+- Checked in headless Chrome on the dev server: the MP4 plays with sound, reports 172.9 s and seeks to 100 s; the WebM and the MP4 each decode 172 s of audio. The MP4 first reported a 3.9 s duration (Chrome writes it as fragments); its header durations were corrected. Automated browser check, not manual QA; Safari and Firefox not checked (BL-003).
+- File sizes rose to 32.6 MB (MP4) and 22.1 MB (WebM); the player loads metadata only until played.
+- Known flaw: the site's back-to-top button appears in the recording's bottom-right corner, under the "Screen recording · sample data" tag.
+- The About page no longer shows the "Pending ownership" section, at the PM's request; `docs/team-roles.md` still records that backend, database and security ownership is unassigned.
+- Results on this date: frontend 166 passed (28 files); production build passed.

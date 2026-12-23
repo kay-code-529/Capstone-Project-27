@@ -25,14 +25,15 @@ describe('media components', () => {
 });
 
 describe('walkthrough video', () => {
-  test('has nine scenes in order, from the problem to the brand line', () => {
-    expect(SCENES).toHaveLength(9);
+  test('has twelve scenes in order, from the problem to the brand line', () => {
+    expect(SCENES).toHaveLength(12);
     expect(SCENES.map((scene) => scene.start)).toEqual([...SCENES.map((scene) => scene.start)].sort((a, b) => a - b));
     expect(SCENES[0].title).toBe('The problem');
-    expect(SCENES[8].caption).toMatch(/clear record of what was checked/i);
+    expect(SCENES[1].title).toBe('Walk into a verified home');
+    expect(SCENES[11].caption).toMatch(/clear record of what was checked/i);
   });
 
-  test('is a real video with captions, controls and no autoplay', () => {
+  test('is a real narrated video with optional captions, controls and no autoplay', () => {
     const { container } = render(<WalkthroughPlayer />);
     const video = container.querySelector('video');
     expect(video).toHaveAttribute('controls');
@@ -44,7 +45,8 @@ describe('walkthrough video', () => {
     const track = container.querySelector('track');
     expect(track).toHaveAttribute('kind', 'captions');
     expect(track).toHaveAttribute('srclang', 'en');
-    expect(video).toHaveAttribute('aria-label', expect.stringMatching(/screen recording using sample listings/i));
+    expect(track).not.toHaveAttribute('default');
+    expect(video).toHaveAttribute('aria-label', expect.stringMatching(/screen recording using sample listings, with spoken narration/i));
     expect(screen.queryByText(/captions are on by default/i)).not.toBeInTheDocument();
   });
 

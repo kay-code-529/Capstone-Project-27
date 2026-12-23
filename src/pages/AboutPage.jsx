@@ -51,12 +51,6 @@ const OFFICIAL_MEMBERS = [
   },
 ];
 
-const PENDING_OWNERSHIP = {
-  role: 'Backend / Database / Security',
-  responsibility: 'Server, schema, auth/RBAC, security implementation and review',
-  name: 'PM to assign',
-};
-
 export default function AboutPage() {
   return (
     <div className="container section stack">
@@ -88,25 +82,6 @@ export default function AboutPage() {
             </Card>
           ))}
         </Reveal>
-      </section>
-
-      <section className="stack" aria-labelledby="ownership-heading">
-        <div className="section-heading">
-          <div>
-            <p className="section-kicker">Pending ownership</p>
-            <h2 id="ownership-heading">Backend, database and security</h2>
-          </div>
-        </div>
-
-        <Card className="stack">
-          <p className="section-kicker">{PENDING_OWNERSHIP.role}</p>
-          <h3>{PENDING_OWNERSHIP.name}</h3>
-          <p>{PENDING_OWNERSHIP.responsibility}</p>
-          <p className="form-note">
-            These responsibilities are not attributed to an unlisted team member. The project
-            manager must assign them explicitly or record agent-assisted work.
-          </p>
-        </Card>
       </section>
 
       <p><Link to="/">Back to home</Link></p>
