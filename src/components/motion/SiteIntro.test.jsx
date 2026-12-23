@@ -41,10 +41,11 @@ describe('SiteIntro', () => {
     expect(screen.queryByTestId('site-intro')).not.toBeInTheDocument();
   });
 
-  it('can be skipped with the button or the Escape key', () => {
+  it('has no skip button, and ends early on a click or the Escape key', () => {
     reduceMotion(false);
     const { unmount } = render(<SiteIntro />);
-    fireEvent.click(screen.getByRole('button', { name: /skip intro/i }));
+    expect(screen.queryByRole('button', { name: /skip/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('site-intro'));
     act(() => { vi.advanceTimersByTime(700); });
     expect(screen.queryByTestId('site-intro')).not.toBeInTheDocument();
     unmount();

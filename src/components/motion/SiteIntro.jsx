@@ -17,7 +17,7 @@ function shouldPlay() {
 /**
  * Opening title card, once per browser-tab visit: the mark draws itself,
  * "RentSafe" forms letter by letter, the slogan rises beneath it, then the
- * card lifts away to show the page. It is skippable, never plays with
+ * card lifts away to show the page. A click or Escape ends it early; it never plays with
  * reduced motion, and the page underneath is already rendered and readable.
  */
 export default function SiteIntro() {
@@ -52,7 +52,8 @@ export default function SiteIntro() {
   if (phase === 'done') return null;
 
   return (
-    <div className={`site-intro${phase === 'leaving' ? ' site-intro--leaving' : ''}`} data-testid="site-intro">
+    // Clicking anywhere or pressing Escape ends it early; at about three seconds it needs no visible skip control.
+    <div className={`site-intro${phase === 'leaving' ? ' site-intro--leaving' : ''}`} data-testid="site-intro" onClick={() => setPhase('leaving')}>
       <div className="site-intro__card" aria-hidden="true">
         <LogoMark className="site-intro__mark" size={96} tone="light" />
         <p className="site-intro__word">
@@ -63,9 +64,6 @@ export default function SiteIntro() {
         <p className="site-intro__country">Ghana</p>
         <p className="site-intro__slogan">{SLOGAN}</p>
       </div>
-      <button type="button" className="site-intro__skip" onClick={() => setPhase('leaving')}>
-        Skip intro
-      </button>
     </div>
   );
 }

@@ -200,7 +200,7 @@
 }
 
 /* ---------- Site intro (once per visit; see SiteIntro.jsx) ---------- */
-.site-intro { position: fixed; inset: 0; z-index: calc(var(--z-tooltip) + 10); display: grid; place-items: center; padding: 1.5rem; background: var(--navy); color: #fff; transition: opacity 600ms var(--ease-standard), transform 600ms var(--ease-standard); }
+.site-intro { position: fixed; inset: 0; z-index: calc(var(--z-tooltip) + 10); display: grid; place-items: center; padding: 1.5rem; background: var(--navy); color: #fff; cursor: pointer; transition: opacity 600ms var(--ease-standard), transform 600ms var(--ease-standard); }
 .site-intro--leaving { opacity: 0; transform: translateY(-4%); pointer-events: none; }
 .site-intro__card { display: grid; justify-items: center; text-align: center; }
 .site-intro__card p { margin: 0; }
@@ -213,9 +213,6 @@
 .site-intro__country { margin-top: 0.55rem !important; font: 600 0.8rem var(--font-ui); letter-spacing: 0.5em; text-indent: 0.5em; text-transform: uppercase; color: #aebcd3; opacity: 0; animation: intro-rise 500ms 1250ms ease forwards; }
 .site-intro__slogan { margin-top: 1.4rem !important; font: 500 clamp(1.05rem, 2.6vw, 1.35rem) var(--font-ui); opacity: 0; animation: intro-rise 600ms 1450ms var(--ease-standard) forwards; }
 .site-intro__slogan::after { content: ''; display: block; width: 0; height: 3px; margin: 0.7rem auto 0; border-radius: 3px; background: #3ccf8e; animation: intro-line 600ms 1750ms ease forwards; }
-.site-intro__skip { position: absolute; right: 1.25rem; bottom: 1.25rem; min-height: 44px; padding: 0 1.1rem; border: 1px solid rgba(255, 255, 255, 0.45); border-radius: var(--radius-pill); background: transparent; color: #fff; font: 600 0.9rem var(--font-ui); cursor: pointer; }
-.site-intro__skip:hover { background: rgba(255, 255, 255, 0.1); }
-.site-intro__skip:focus-visible { outline: 3px solid #7fb0ff; outline-offset: 3px; }
 @keyframes intro-draw { to { stroke-dashoffset: 0; } }
 @keyframes intro-fill { to { fill-opacity: 1; } }
 @keyframes intro-pop { to { opacity: 1; transform: scale(1); } }
@@ -223,3 +220,10 @@
 @keyframes intro-rise { from { transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes intro-line { to { width: 64px; } }
 @media (prefers-reduced-motion: reduce) { .site-intro { display: none; } }
+@media (max-width: 600px) {
+  .site-intro__mark { width: 60px; height: 60px; }
+  .site-intro__word { margin-top: 0.85rem !important; font-size: 2rem; }
+  .site-intro__country { font-size: 0.65rem; letter-spacing: 0.4em; text-indent: 0.4em; }
+  .site-intro__slogan { margin-top: 1rem !important; font-size: 0.95rem; }
+  .site-intro__slogan::after { margin-top: 0.5rem; }
+}

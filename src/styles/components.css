@@ -220,3 +220,9 @@
 /* Browser storage mode */
 .storage-notice { margin: 0; padding: 0.45rem 1rem; background: var(--badge); color: var(--navy); font-size: 0.875rem; text-align: center; }
 .storage-notice a { color: inherit; font-weight: 600; }
+@media (max-width: 600px) {
+  .brand { gap: 0.45rem; }
+  .brand__mark { width: 28px; height: 28px; }
+  .brand__name { font-size: 1.1rem; }
+  .brand__country { font-size: 0.5rem; letter-spacing: 0.28em; }
+}
