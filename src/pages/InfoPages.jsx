@@ -127,7 +127,6 @@ export function TermsPage() {
       )}
       <h2>Cookies</h2>
       <p>We use one cookie to keep you signed in and one to protect forms from forged requests. There are no advertising cookies.</p>
-      <p>The opening intro saves one value, <code>rentsafe.intro.seen</code>, in this tab&apos;s session storage so it plays only once per visit. It is deleted when you close the tab.</p>
       <h2>Using RentSafe</h2>
       <ul>
         <li>Verification records what was checked on a given day. It lowers risk but does not guarantee a property or a person.</li>

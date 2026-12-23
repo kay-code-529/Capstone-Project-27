@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import LogoMark from '../layout/LogoMark.jsx';
-import { hasSeenIntro, markIntroSeen } from '../../local/introSeen.js';
 
 export const SLOGAN = 'Inspected. Then listed.';
 const WORD = 'RentSafe';
@@ -8,14 +7,14 @@ const SHOW_MS = 2600;
 const LEAVE_MS = 600;
 
 function shouldPlay() {
-  if (hasSeenIntro()) return false;
   const reduce = typeof window.matchMedia === 'function'
     && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   return !reduce;
 }
 
 /**
- * Opening title card, once per browser-tab visit: the mark draws itself,
+ * Opening title card on every full page load (including a refresh, but not
+ * when moving between pages inside the app): the mark draws itself,
  * "RentSafe" forms letter by letter, the slogan rises beneath it, then the
  * card lifts away to show the page. A click or Escape ends it early; it never plays with
  * reduced motion, and the page underneath is already rendered and readable.
@@ -25,7 +24,6 @@ export default function SiteIntro() {
 
   useEffect(() => {
     if (phase !== 'playing') return undefined;
-    markIntroSeen();
     const root = document.documentElement;
     const previousOverflow = root.style.overflow;
     root.style.overflow = 'hidden';

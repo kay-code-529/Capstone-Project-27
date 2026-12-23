@@ -199,7 +199,7 @@
   .tilt[data-tilting]::after { opacity: 1; }
 }
 
-/* ---------- Site intro (once per visit; see SiteIntro.jsx) ---------- */
+/* ---------- Site intro (every full page load; see SiteIntro.jsx) ---------- */
 .site-intro { position: fixed; inset: 0; z-index: calc(var(--z-tooltip) + 10); display: grid; place-items: center; padding: 1.5rem; background: var(--navy); color: #fff; cursor: pointer; transition: opacity 600ms var(--ease-standard), transform 600ms var(--ease-standard); }
 .site-intro--leaving { opacity: 0; transform: translateY(-4%); pointer-events: none; }
 .site-intro__card { display: grid; justify-items: center; text-align: center; }

@@ -1,7 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import SiteIntro, { SLOGAN } from './SiteIntro.jsx';
-import { INTRO_SEEN_KEY } from '../../local/introSeen.js';
 
 function reduceMotion(reduce) {
   vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
@@ -14,7 +13,6 @@ function reduceMotion(reduce) {
 
 describe('SiteIntro', () => {
   beforeEach(() => {
-    window.sessionStorage.clear();
     vi.useFakeTimers();
   });
   afterEach(() => {
@@ -23,7 +21,7 @@ describe('SiteIntro', () => {
     document.documentElement.style.overflow = '';
   });
 
-  it('plays once per visit with the name and slogan, then gets out of the way', () => {
+  it('plays on each page load with the name and slogan, then gets out of the way', () => {
     reduceMotion(false);
     const { unmount } = render(<SiteIntro />);
     expect(screen.getByTestId('site-intro')).toHaveTextContent('RentSafe');
@@ -34,11 +32,11 @@ describe('SiteIntro', () => {
     act(() => { vi.advanceTimersByTime(700); });
     expect(screen.queryByTestId('site-intro')).not.toBeInTheDocument();
     expect(document.documentElement.style.overflow).toBe('');
-    expect(window.sessionStorage.getItem(INTRO_SEEN_KEY)).toBe('1');
     unmount();
 
+    // A refresh mounts it again, and it plays again.
     render(<SiteIntro />);
-    expect(screen.queryByTestId('site-intro')).not.toBeInTheDocument();
+    expect(screen.getByTestId('site-intro')).toBeInTheDocument();
   });
 
   it('has no skip button, and ends early on a click or the Escape key', () => {
@@ -50,7 +48,6 @@ describe('SiteIntro', () => {
     expect(screen.queryByTestId('site-intro')).not.toBeInTheDocument();
     unmount();
 
-    window.sessionStorage.clear();
     render(<SiteIntro />);
     fireEvent.keyDown(window, { key: 'Escape' });
     act(() => { vi.advanceTimersByTime(700); });

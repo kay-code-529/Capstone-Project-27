@@ -42,7 +42,7 @@ Use a small, layered stack with one primary animation library and narrowly scope
 - Keep AutoAnimate defaults; never set `disrespectUserMotionPreference: true`.
 - Use `gsap.matchMedia()` with a `reduceMotion: '(prefers-reduced-motion: reduce)'` branch and `useGSAP()` cleanup.
 - Keep Lenis `respectReducedMotion: true`.
-- The opening intro (`SiteIntro`, CSS keyframes) plays once per browser-tab visit, ends early on a click or Escape (no visible skip button), and never plays under `prefers-reduced-motion: reduce`; the page underneath is already rendered.
+- The opening intro (`SiteIntro`, CSS keyframes) plays on every full page load (refresh included, not on in-app navigation), ends early on a click or Escape (no visible skip button), and never plays under `prefers-reduced-motion: reduce`; the page underneath is already rendered.
 - The homepage walk renders a static list of its stops (with the sample tag and Browse link) when `useReducedMotion()` is true; the area accordion drops its transitions; card tilt only runs for a mouse under `(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)`.
 - If Lottie is ever added, implement a manual `matchMedia` listener and `goToAndStop()` fallback.
 - No library should disable user preferences.
