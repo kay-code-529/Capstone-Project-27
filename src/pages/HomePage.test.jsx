@@ -111,13 +111,14 @@ test('trust, showcase and verification sections use the supplied copy', () => {
 });
 
 test('featured cards show a skeleton, then verified listings from the API', async () => {
-  let resolve;
-  propertiesResponse = () => new Promise((r) => { resolve = r; });
+  // Featured rentals and the area panels each request listings.
+  const pending = [];
+  propertiesResponse = () => new Promise((r) => { pending.push(r); });
   renderHome();
   expect(screen.getByRole('status', { name: /loading featured rentals/i })).toBeInTheDocument();
   expect(screen.queryByText('Charity Court Studio Residence')).not.toBeInTheDocument();
 
-  resolve(jsonResponse(200, API_PAGE));
+  pending.forEach((release) => release(jsonResponse(200, API_PAGE)));
   expect(await screen.findByText('API Residence 1')).toBeInTheDocument();
   expect(screen.queryByRole('status', { name: /loading featured rentals/i })).not.toBeInTheDocument();
   expect(screen.getByText('API Residence 3')).toBeInTheDocument();
@@ -151,4 +152,31 @@ test('final call to action links to browse and listing submission', () => {
   renderHome();
   expect(screen.getByRole('link', { name: 'Browse All Listings' })).toHaveAttribute('href', '/browse');
   expect(screen.getByRole('link', { name: 'List a Property' })).toHaveAttribute('href', '/landlord/submit');
+});
+
+test('the walk shows what was checked at each stop, labelled as a sample', async () => {
+  renderHome();
+  const walk = screen.getByRole('region', { name: /every room, checked before you visit/i });
+  expect(within(walk).getAllByText('Landlord ID checked in person').length).toBeGreaterThan(0);
+  expect(within(walk).getAllByText('Advance within six months').length).toBeGreaterThan(0);
+  expect(within(walk).getByText(/sample listing, illustrative photos/i)).toBeInTheDocument();
+  expect(within(walk).getByRole('link', { name: /browse verified homes/i })).toHaveAttribute('href', '/browse');
+});
+
+test('area panels link to Browse filtered by area, from verified listings only', async () => {
+  propertiesResponse = () => Promise.resolve(jsonResponse(200, {
+    ...API_PAGE,
+    data: [
+      apiProperty(1, { area: 'Madina', monthlyRent: 2400 }),
+      apiProperty(2, { area: 'Madina', monthlyRent: 1800 }),
+      apiProperty(3, { area: 'Spintex', status: 'rejected' }),
+    ],
+  }));
+  renderHome();
+  const areas = await screen.findByRole('region', { name: /explore by area/i });
+  const madina = await within(areas).findByRole('link', { name: /madina/i });
+  expect(madina).toHaveAttribute('href', '/browse?area=Madina');
+  expect(madina).toHaveTextContent('2 verified homes');
+  expect(madina).toHaveTextContent(/from GH₵ 1,800/);
+  expect(within(areas).queryByRole('link', { name: /spintex/i })).not.toBeInTheDocument();
 });

@@ -28,8 +28,8 @@ Use a small, layered stack with one primary animation library and narrowly scope
 
 | Screen/area | Primary | Secondary | Avoid |
 |---|---|---|---|
-| Homepage | Motion staged reveals, GSAP story beats | Lenis homepage-only, React Bits JS/CSS text reveal | Three.js, autoplay audio |
-| Browse results | Motion `layout` + CSS hover | AutoAnimate filter reflow | GSAP timelines |
+| Homepage | Motion staged reveals, GSAP story beats, Motion `useScroll` walk (`HomeWalk`: sticky photo crossfade with captions) | Lenis homepage-only, CSS `flex-grow` area accordion, React Bits JS/CSS text reveal | Three.js, autoplay audio |
+| Browse results | Motion `layout` + CSS hover, 3D tilt on property cards (`useTilt`, mouse only) | AutoAnimate filter reflow | GSAP timelines |
 | Property detail | Motion gallery/modal/timeline | CSS transform hover | Lenis in nested gallery |
 | Auth/forms | CSS focus/error styling + Motion feedback | AutoAnimate validation messages | Heavy timeline engines |
 | Dashboards | CSS transitions, Motion tab/panel changes | AutoAnimate rows/notifications | Lenis, GSAP |
@@ -42,6 +42,7 @@ Use a small, layered stack with one primary animation library and narrowly scope
 - Keep AutoAnimate defaults; never set `disrespectUserMotionPreference: true`.
 - Use `gsap.matchMedia()` with a `reduceMotion: '(prefers-reduced-motion: reduce)'` branch and `useGSAP()` cleanup.
 - Keep Lenis `respectReducedMotion: true`.
+- The homepage walk renders a static list of its stops (with the sample tag and Browse link) when `useReducedMotion()` is true; the area accordion drops its transitions; card tilt only runs for a mouse under `(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)`.
 - If Lottie is ever added, implement a manual `matchMedia` listener and `goToAndStop()` fallback.
 - No library should disable user preferences.
 

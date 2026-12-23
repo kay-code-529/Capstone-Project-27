@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { BadgeCheck, Check, Flag, Heart, MapPin, ShieldCheck, TriangleAlert } from 'lucide-react';
 import Card from '../ui/Card.jsx';
+import { useTilt } from '../motion/useTilt.js';
 import { calculateTrustScore, formatRent } from '../../utils/propertyUtils.js';
 
 function initials(name = '') {
@@ -20,9 +21,10 @@ export default function PropertyCard({ property, onSave, isSaved = false }) {
   const overPolicy = property.advanceMonths > 6;
   const [photo] = property.images ?? [];
   const TrustIcon = riskBand === 'high' ? TriangleAlert : ShieldCheck;
+  const tilt = useTilt();
 
   return (
-    <Card className="property-card">
+    <Card className="property-card tilt" {...tilt}>
       <div className="property-card__media">
         {photo ? (
           <img src={photo.src} alt={photo.alt} loading="lazy" width="512" height="382" />

@@ -1,8 +1,10 @@
 import { useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, BadgeCheck, Gauge, IdCard } from 'lucide-react';
+import AreaAccordion from '../components/marketing/AreaAccordion.jsx';
 import FinalCta from '../components/marketing/FinalCta.jsx';
 import Hero from '../components/marketing/Hero.jsx';
+import HomeWalk from '../components/marketing/HomeWalk.jsx';
 import VerificationStory from '../components/marketing/VerificationStory.jsx';
 import { useCinematicMotion } from '../components/marketing/useCinematicMotion.js';
 import WalkthroughPlayer from '../components/media/WalkthroughPlayer.jsx';
@@ -104,6 +106,10 @@ export default function HomePage() {
         </div>
         <FeaturedRentals />
       </section>
+
+      <HomeWalk />
+
+      <AreaAccordion />
 
       <VerificationStory />
 
